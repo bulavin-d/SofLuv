@@ -745,6 +745,8 @@ async function loadPartner(){const id=pid();if(!id){partner=null;return}
   swName()}}
 /* имя партнёра — в IndexedDB для service worker: пуш покажет «Алина сейчас под снегом», хотя сервер имени не знает */
 function swName(){try{const r=indexedDB.open('sofluv-sw',1);r.onupgradeneeded=()=>r.result.createObjectStore('k');r.onsuccess=()=>{const t=r.result.transaction('k','readwrite');t.objectStore('k').put(S.pair.pname||'', 'pname')}}catch(e){}}
+function badgeClear(){try{if(navigator.clearAppBadge)navigator.clearAppBadge().catch(()=>{});const r=indexedDB.open('sofluv-sw',1);r.onupgradeneeded=()=>r.result.createObjectStore('k');r.onsuccess=()=>{r.result.transaction('k','readwrite').objectStore('k').put(0,'badge')}}catch(e){}}
+badgeClear();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')badgeClear()});
 async function loadToday(){const since=new Date();since.setHours(0,0,0,0);
  const {data}=await sb.from('events').select('who,kind,at').eq('couple',cp.id).gte('at',since.toISOString());
  todayWho={me:(data||[]).some(e=>e.who===me.id&&e.kind!=='gift'),her:(data||[]).some(e=>e.who!==me.id&&e.kind!=='gift')}}
@@ -818,10 +820,14 @@ const u8=b=>{const p='='.repeat((4-b.length%4)%4);const s=atob((b+p).replace(/-/
 async function enablePush(){if(!ready()||!CFG.vapidPublicKey)throw new Error('Пуши не настроены (нет VAPID-ключа в config.js)');
  if(!('serviceWorker' in navigator)||!('PushManager' in window))throw new Error(/iPhone|iPad/.test(navigator.userAgent)?'На iPhone пуши работают только из приложения на экране «Домой»: Поделиться → На экран «Домой»':'Браузер не поддерживает пуши');
  const perm=await Notification.requestPermission();if(perm!=='granted')throw new Error('Уведомления запрещены в настройках');
- const reg=await navigator.serviceWorker.ready;const sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8(CFG.vapidPublicKey)});
- const j=sub.toJSON();await sb.from('push_subs').upsert({user_id:me.id,endpoint:j.endpoint,p256dh:j.keys.p256dh,auth:j.keys.auth},{onConflict:'endpoint'});return true}
+ const reg=await Promise.race([navigator.serviceWorker.ready,new Promise((_,j)=>setTimeout(()=>j(new Error('Приложение ещё загружается — открой его заново и попробуй')),9000))]);let sub=await reg.pushManager.getSubscription();if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8(CFG.vapidPublicKey)});
+ const j=sub.toJSON();const {error}=await sb.from('push_subs').upsert({user_id:me.id,endpoint:j.endpoint,p256dh:j.keys.p256dh,auth:j.keys.auth},{onConflict:'endpoint'});if(error){reportErr('push-save',error);throw new Error('Сервер не сохранил подписку')}return true}
 /* уведомления уже разрешены — тихо проверяем подписку при каждом запуске (без вопросов человеку).
    Чинит тех, кто разрешил раньше, чем на сервере появился ключ пушей, и протухшие подписки */
+/* проверочный пуш себе через сервер. null — функция на сервере старая (без проверки) */
+async function pushTest(){const {data}=await sb.auth.getSession();const tk=data&&data.session&&data.session.access_token;if(!tk)return null;
+ const r=await fetch(`${CFG.url}/functions/v1/notify?test=1`,{method:'POST',headers:{authorization:'Bearer '+tk,apikey:CFG.anonKey,'content-type':'application/json'},body:'{}'});
+ if(r.status===401||r.status===404||r.status>=500)return null;return r.json()}
 async function syncPush(){try{if(!ready()||!CFG.vapidPublicKey||!('Notification' in window)||Notification.permission!=='granted'||!('serviceWorker' in navigator)||!('PushManager' in window))return;
  const reg=await navigator.serviceWorker.ready;let sub=await reg.pushManager.getSubscription();
  if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8(CFG.vapidPublicKey)});
@@ -845,7 +851,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&cp&&me)sb
 async function boot(){if(!on)return false;await session();if(!me)return false;await SEC.load();try{await ensureCouple();if(S.me&&S.me.name)saveName(S.me.name).catch(()=>{});await streakCheck();await syncLdr();saveBasics();if(window.CYC)CYC.share();syncPush()}catch(e){console.warn(e)}return true}
 /* записки-ответы за последние 2 суток → настроение, вопрос дня, мир */
 async function syncLdr(){if(!ready()||!window.LDR)return;const {data}=await sb.from('notes').select('*').eq('couple',cp.id).eq('kind','answer').neq('who',me.id).gte('at',new Date(Date.now()-40*864e5).toISOString()).order('at').limit(300);for(const n of data||[])LDR.incoming(await SEC.dec(n.box))}
-return{uploadAva,fileBlob,maybeEscrow,checkBan,reportErr,deleteMe,saveProfile,on,boot,ready,session,sendCode,verify,signOut,createPair,joinPair,ensureCouple,leaveCouple,listDreams,addDream,updDream,delDream,enterSecret,needKey:()=>false,namePet,setSince,pendingInvite,parseInvite,inviteLink,loadCouple,care,buy,setPet,lookChanged,warmEgg,streakRestore,
+return{pushTest,syncPush,uploadAva,fileBlob,maybeEscrow,checkBan,reportErr,deleteMe,saveProfile,on,boot,ready,session,sendCode,verify,signOut,createPair,joinPair,ensureCouple,leaveCouple,listDreams,addDream,updDream,delDream,enterSecret,needKey:()=>false,namePet,setSince,pendingInvite,parseInvite,inviteLink,loadCouple,care,buy,setPet,lookChanged,warmEgg,streakRestore,
  saveCard,saveName,saveBasics,saveWx,setMeet,syncLdr,sendNote,openNote,listNotes,saveGeo,enablePush,savePushPrefs,today:()=>todayWho,side,me:()=>me,couple:()=>cp,partner:()=>partner};})();
 window.CLOUD=CLOUD;
 
@@ -897,7 +903,7 @@ function stepMoment(){const mo=M.moment;if(!mo)return[0,0];const t=NOW-mo.t0;let
  return[ox,oy]}
 
 /* ---------- действия ---------- */
-function toast(txt,col){const t=$('#toast');t.querySelector('span').textContent=txt;typo(t);t.querySelector('i').style.background=col||css(LK.b);t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),2600)}
+function toast(txt,col){if(!txt)return;const t=$('#toast');t.querySelector('span').textContent=txt;typo(t);t.querySelector('i').style.background=col||css(LK.b);t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),2600)}
 function poke(wx,wy){if(M.mode==='sleep'){wake();return}if(LIFE.W.on)return;if(LIFE.tap())return;if(Math.random()<.6)M.waveT=NOW;
  const qx=(wx-M.x)/M.R,qy=(wy-M.y)/M.R;M.poke=[qx,qy,M.poke[2]];M.pokeV+=.7;M.v0-=.35;
  M.exprT=1;M.blushT=1;M.lookT=[qx*.6,qy*.6];if(CR().els.includes('fire')){M.sparkT=1;after(.5,()=>M.sparkT=0)}
@@ -1437,7 +1443,7 @@ async function setMode(m){G.mode=m;G.userOff=m==='off';save();if(m==='off'){stop
 function setPause(ms){G.pause=ms?Date.now()+ms:0;save();if(last&&window.CLOUD&&CLOUD.ready())CLOUD.saveGeo(shareBox(last)||{off:true})}
 function addPlace(n){if(!last)return false;G.places=G.places.filter(p=>p.n!==n);G.places.push({n,lat:last.lat,lng:last.lng,r:150});save();if(window.CLOUD&&CLOUD.ready())CLOUD.saveGeo(shareBox(last)||{off:true});return true}
 function partner(box,at){partnerBox=box;partnerAt=at?Date.parse(at):null;if(box&&box.lat)weather(1,box)}
-function view(){const me=last,pb=partnerBox;const v={pState:'none',state:state(),me:!!me,mode:G.mode,paused:paused(),places:G.places,meAgo:me?ago(me.t):''};
+function view(){const me=last,pb=partnerBox;const v={pState:'none',state:state(),me:!!me,mode:G.mode,paused:paused(),places:G.places,meAgo:me?ago(me.t):'',meAcc:me?me.acc||0:0};
  v.meP=me?{lat:me.lat,lng:me.lng}:null;if(pb){v.pOff=!!pb.off;v.pDenied=!!pb.denied;v.pState=pb.denied?'denied':pb.off?'off':pb.lat?(partnerAt&&Date.now()-partnerAt>864e5?'old':'on'):'none';v.herP=pb.lat?{lat:pb.lat,lng:pb.lng,acc:pb.acc}:null;v.pAt=partnerAt;v.pPaused=!!pb.paused;v.pPlace=pb.place||'';v.pAgo=ago(partnerAt);
   if(me&&pb.lat){v.dist=fmtD(dist(me,pb));v.bear=bearing(me,pb);v.meters=dist(me,pb)}}
  return v}
@@ -1581,17 +1587,47 @@ function askGeo(force){if(!force&&(S.permGeo||GEO.G.mode!=='off'))return;S.permG
  $('#pgNo').onclick=()=>US.close()}
 function deniedGeo(){US.sheet(`<div class="h2">Доступ к месту выключен</div><div class="sub" style="margin-top:10px">${isIOS?'Настройки → Конфиденциальность → Службы геолокации → Safari (или SofLuv) → «При использовании».':'Нажми на значок замка в адресной строке → Разрешения → Местоположение → Разрешить.'} Потом вернись сюда.</div><button class="btn dark" id="dgOk" style="margin-top:16px">Понятно</button>`);$('#dgOk').onclick=()=>US.close()}
 function askPush(force){if(!window.CLOUD||!CLOUD.ready())return;if(!force&&(S.permPush||('Notification' in window&&Notification.permission!=='default')))return;S.permPush=1;save();const pet=S.pet.name||'Малыш';
- if(isIOS&&!standalone()){US.sheet(`<div class="pic home"></div><div class="h2" style="margin-top:14px">Сначала — на экран «Домой»</div>
-  <div class="sub" style="margin-top:10px">На iPhone ${pet} может писать только из приложения на экране «Домой». Это 10 секунд:</div>
-  <div class="steps"><div><b>1</b><span>Внизу Safari нажми «Поделиться» (квадрат со стрелкой)</span></div><div><b>2</b><span>«На экран Домой» → «Добавить»</span></div><div><b>3</b><span>Открой SofLuv с иконки и включи уведомления в «Мы»</span></div></div>
-  <button class="btn dark" id="ppOk" style="margin-top:16px">Понятно</button>`);$('#ppOk').onclick=()=>US.close();return}
+ if(pushState()!=='ask'){openPush();return}
  US.sheet(`<div class="pic push"></div><div class="h2" style="margin-top:14px">${pet} будет тебе писать</div>
   <div class="sub" style="margin-top:10px">Когда проголодается, когда ${P()} о нём позаботил${S.me.g==='f'?'ся':'ась'}, когда у ${Pg()} пошёл снег, и если огонёк вот-вот погаснет.</div>
-  <div class="pl"><div>Не больше 3 в день, ночью молчит</div><div>Тексты записок в уведомлениях не видны — только «записка от ${Pg()}»</div></div>
+  <div class="pl"><div>Сообщения — сразу, как в мессенджере</div><div>Остальное — не больше 3 в день, ночью молчит</div></div>
   <button class="btn dark" id="ppOk" style="margin-top:16px">Включить</button><button class="btn ghost" id="ppNo">Позже</button>`);
- $('#ppOk').onclick=async()=>{US.close();try{await CLOUD.enablePush();toast('Уведомления включены ✓')}catch(e){toast(e.message)}};$('#ppNo').onclick=()=>US.close()}
-async function testPush(){try{if(Notification.permission!=='granted'){askPush(true);return}const r=await navigator.serviceWorker.ready;r.showNotification(S.pet.name||'SofLuv',{body:'Это тестовое уведомление. Всё работает',icon:'icons/icon-192.png'})}catch(e){toast('Уведомления не поддерживаются здесь')}}
-return{askGeo,askPush,testPush,isIOS,standalone};})();
+ $('#ppOk').onclick=()=>turnOn(true);$('#ppNo').onclick=()=>US.close()}
+/* ---------- уведомления: одно понятное состояние и что нажать ---------- */
+const iosV=()=>{const m=navigator.userAgent.match(/OS (\d+)_(\d+)/);return m?+m[1]+ +m[2]/100:99};
+function pushState(){
+ if(isIOS&&!standalone())return iosV()<16.04?'old':'browser';
+ if(!('Notification' in window)||!('serviceWorker' in navigator)||!('PushManager' in window))return isIOS?'old':'nosup';
+ const p=Notification.permission;return p==='granted'?'on':p==='denied'?'denied':'ask'}
+const PUSHT={on:['Включены','Сообщения и малыш будут приходить на этот телефон'],ask:['Выключены','Нажми «Включить» и разреши в окошке телефона'],
+ denied:['Запрещены в телефоне','Разреши в настройках — это минута'],browser:['Нужна иконка на экране «Домой»','На iPhone уведомления приходят только в приложение с иконки'],
+ old:['Телефон не умеет','Нужна iOS 16.4 или новее — обнови iPhone'],nosup:['Этот браузер не умеет','Открой SofLuv в Chrome (Android) или Safari (iPhone)']};
+function pushOpen(){return !!document.querySelector('#uSheet.on #pushS')}
+function openPush(){const st=pushState();const [t1,t2]=PUSHT[st];
+ const steps=st==='browser'?`<ol class="steps"><li>Внизу Safari нажми <strong>«Поделиться»</strong> (квадрат со стрелкой)</li><li><strong>«На экран Домой»</strong> → включи <strong>«Открывать как веб‑приложение»</strong> → <strong>«Добавить»</strong></li><li>Открой SofLuv <strong>с иконки</strong>, войди по почте и включи уведомления</li></ol><div class="fine3">Иконка уже есть, а ты снова видишь это? Значит открываешь из Safari, а не с иконки — или иконка добавлена без «веб‑приложения». Удали её и добавь заново.</div>`
+  :st==='denied'?(isIOS?`<ol class="steps"><li>Открой <strong>Настройки</strong> iPhone → <strong>Уведомления</strong></li><li>Найди в списке <strong>SofLuv</strong> → включи <strong>«Допуск уведомлений»</strong></li><li>Вернись сюда и нажми «Проверить»</li></ol><div class="fine3">Нет SofLuv в списке — удали иконку с экрана «Домой», добавь заново и включи уведомления.</div>`
+   :`<ol class="steps"><li>Нажми на замок слева от адреса сайта (или подержи иконку SofLuv → «О приложении»)</li><li><strong>Уведомления</strong> → <strong>Разрешить</strong></li><li>Вернись сюда и нажми «Проверить»</li></ol>`):'';
+ US.sheet(`<div class="kk">уведомления</div><div id="pushS" class="locst ${st==='on'?'on':st==='ask'?'off':'denied'}"><span class="ld"></span><div><div class="h2">${t1}</div><div class="c">${t2}</div></div></div>
+  ${steps}
+  ${st==='ask'?`<button class="btn dark" id="puOn">${ic('bell','sm')}Включить</button>`:st==='on'?`<button class="btn dark" id="puTest">Проверить — прислать себе</button>`:st==='denied'?`<button class="btn dark" id="puRe">Проверить</button>`:''}
+  ${st==='on'?'<button class="btn ghost" id="puWhat">Что приходит</button>':''}`);
+ const on=(id,f)=>{const e=document.getElementById(id);if(e)e.onclick=f};
+ on('puOn',()=>turnOn(false));on('puRe',()=>{if(pushState()==='denied')toast('Пока запрещено — проверь шаги выше');else openPush()});on('puTest',testPush);on('puWhat',()=>{US.close();setTimeout(()=>US.openSettings&&US.openSettings(),260)})}
+/* включить: запрос разрешения прямо в нажатии (iPhone иначе молчит) */
+async function turnOn(fromAsk){try{await CLOUD.enablePush();toast('Уведомления включены ✓');S.permPush=1;save();if(fromAsk)US.close();else openPush();if(window.US&&window.TAB==='us'&&!US.sheetOpen())US.render()}
+ catch(e){if(window.CLOUD)CLOUD.reportErr('push-on',e);openPush();toast(pushState()==='ask'?'Окошко закрылось без ответа — нажми «Включить» ещё раз':pushState()==='on'?'Разрешение есть, но сервер не ответил — проверь интернет и нажми ещё раз':'')}}
+/* проверка: настоящий пуш через сервер — тот же путь, что у сообщений */
+async function testPush(){if(pushState()!=='on'){openPush();return}
+ const b=document.getElementById('puTest');if(b){b.disabled=true;b.textContent='Отправляем…'}
+ try{let r=await CLOUD.pushTest();if(r&&r.subs===0){await CLOUD.enablePush();r=await CLOUD.pushTest()}
+  if(!r)throw new Error('nofn');
+  if(r.error==='often')toast('Уже отправили — подожди полминуты');
+  else if(r.ok>0)toast('Отправили — придёт через пару секунд. Не пришло? Сверни приложение и проверь режим «Не беспокоить»');
+  else{await CLOUD.enablePush();toast('Подписка обновлена — нажми «Проверить» ещё раз')}}
+ catch(e){try{const reg=await navigator.serviceWorker.ready;await reg.showNotification('SofLuv',{body:'Уведомления на этом телефоне работают',icon:'icons/icon-192.png'});toast('Показали проверочное уведомление')}catch(_){toast('Телефон не показал уведомление — проверь настройки')}}
+ finally{if(b){b.disabled=false;b.textContent='Проверить — прислать себе'}}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')return;if(pushOpen())openPush();if(pushState()==='on'&&window.CLOUD&&CLOUD.ready())CLOUD.syncPush&&CLOUD.syncPush()});
+return{askGeo,askPush,testPush,openPush,pushState,pushOpen,PUSHT,isIOS,standalone};})();
 window.PERM=PERM;
 
 /* =====================================================================
@@ -1808,9 +1844,9 @@ function endTry(){if(TRY){setLookVal(TRY.c,TRY.prev);TRY=null;save()}$('#buy')&&
 function buyTry(){if(!TRY)return;const it=LK0(TRY.c)[TRY.k];if(!MECH.buy(TRY.c,TRY.k,it.p,it.n))return;TRY=null;$('#buy').classList.remove('on');save();renderSheet();CLOUD.lookChanged()}
 function miniPet(o){o=o||{};const c0=CR();const hx=c=>'#'+c.map(v=>Math.round(Math.max(0,Math.min(1,v))*255).toString(16).padStart(2,'0')).join('');const e={a:hx(c0.a),b:hx(c0.b)};const gc=o.col&&GCOL[o.col]&&GCOL[o.col].a?GCOL[o.col]:(S.look.col!=='auto'&&GCOL[S.look.col]?GCOL[S.look.col]:e);
  const mk=o.mat||S.look.mat;const es=o.esh||S.look.esh;
- const fx={fog:'filter:blur(3px)',clean:'filter:none',grain:'filter:url(#gn) blur(.6px)',glow:`filter:blur(2px);box-shadow:0 0 22px 6px ${gc.b}aa`,mirage:'filter:blur(1.5px);box-shadow:-4px 0 0 rgba(80,240,255,.65),4px 0 0 rgba(255,80,220,.6)'}[mk]||'';
+ const fx={fog:'filter:blur(2px);opacity:.92',clean:'',grain:'filter:url(#gn)',glow:`box-shadow:0 0 18px 4px ${gc.b}aa`,mirage:'box-shadow:-3px 0 0 rgba(80,240,255,.65),3px 0 0 rgba(255,80,220,.6)'}[mk]||'';
  const eyes=es==='dots'?'<i class="ed"></i><i class="ed"></i>':es==='big'?'<i class="eg"><b></b></i><i class="eg"><b></b></i>':es==='visor'?'<i class="ev"><b></b><b></b></i>':es==='star'?'<i class="es">✦</i><i class="es">✦</i>':'<i class="eb"></i><i class="eb"></i>';
- return `<span class="mp" style="background:radial-gradient(120% 100% at 28% 22%,${gc.a},${gc.b} 78%);${fx}"><span class="ey">${eyes}</span></span>`}
+ return `<span class="mp"><span class="mpb" style="background:radial-gradient(120% 100% at 28% 22%,${gc.a},${gc.b} 78%);${fx}"></span><span class="ey">${eyes}</span></span>`}
 function renderSheet(){const t=window.TAB;const segs=SHEETS[t];if(!segs)return;
  $('#seg').innerHTML=segs.map(s=>`<button data-s="${s[0]}" class="${SEG[t]===s[0]?'on':''}">${s[1]}</button>`).join('')+`<button class="walB" id="walB">${MECH.info().spT} ✦</button>`;
  $$('#seg button[data-s]').forEach(b=>b.onclick=()=>{endTry();SEG[t]=b.dataset.s;renderSheet()});$('#walB').onclick=()=>US.openCare();
@@ -2162,9 +2198,22 @@ function emptyView(){const pw=Pg();
   <div class="c">${esc(pet())} станет общим. Здесь появятся ваш чат, ${pw} настроение, карта и всё, что ${P()} любит.</div>
   <button class="btn dark" id="uInv">${ic('user-plus')}Позвать ${pw}</button>
   <button class="btn ghost" id="uJoin">У меня есть приглашение</button></div>
+ ${setupCard(false)}
  <div class="bento">${T('tMe','user-round','Обо мне','',filledTxt('me'),'',`<span class="tav">${av('me')}</span>`)}
   ${g()?cycTile():''}${T('tDates','calendar-days','Вместе',daysTogether(),plural(daysTogether(),'день','дня','дней'))}${T('tSet','settings','Настройки','','уведомления, аккаунт','wide set')}</div>`}
 const filledTxt=w=>{const FS=fieldsFor(w);const c=D2.cards[w];const n=FS.filter(f=>c[f[0]]).length;return n?`заполнено ${n} из ${FS.length}`:'пусто'};
+
+/* ---------- «настроим за минуту»: всё важное наверху, по одному нажатию. Сделано — пункт исчезает ---------- */
+function setupItems(linked){const me=D2.cards.me||{};const FS=fieldsFor('me');const n=FS.filter(f=>me[f[0]]).length;const ps=PERM.pushState(),gs=GEO.state();const o=[];
+ if(!me.ava)o.push(['ava','camera','Поставь своё фото',linked?`${pn()} увидит его в чате и на карте`:'половинка увидит его в чате']);
+ if(n<3)o.push(['me','user-round','Расскажи о себе',`что любишь, размеры, мечты — ${linked?pn():'половинка'} перестанет гадать`]);
+ if(CLOUD.on&&ps!=='on')o.push(['push','bell','Включи уведомления',ps==='browser'?'на iPhone — сначала иконка на экран «Домой»':ps==='denied'?'запрещены в телефоне — покажем, где включить':'чтобы не пропускать сообщения']);
+ if(linked&&(gs==='off'||gs==='denied'))o.push(['loc','map-pin','Включи локацию',gs==='denied'?'нет доступа — покажем, где разрешить':`чтобы видеть расстояние и погоду у ${g()?'него':'неё'}`]);
+ return o}
+function setupCard(linked){const it=setupItems(linked);if(!it.length)return'';const all=linked?4:3;
+ return`<div class="ucard setup"><div class="sh"><span class="kk">настроим за минуту</span><span class="sp">${Math.max(0,all-it.length)} из ${all}</span></div>
+  ${it.map(([k,i,t,s])=>`<button class="si" data-su="${k}"><i>${ic(i,'sm')}</i><span><b>${t}</b><small>${esc(s)}</small></span>${ic('chevron-right','sm')}</button>`).join('')}</div>`}
+function setupGo(k){if(k==='ava'){openMe();const b=$('#avUp');if(b)b.click()}else if(k==='me')openMe();else if(k==='push')PERM.openPush();else if(k==='loc')openLoc()}
 
 /* ---------- пара ---------- */
 function pairView(fi){const mt=LDR.moodToday(),q2=LDR.q2Today(),md=LDR.meetDays(),hn=LDR.herNow();const ns=NAME.state();
@@ -2175,6 +2224,7 @@ function pairView(fi){const mt=LDR.moodToday(),q2=LDR.q2Today(),md=LDR.meetDays(
  const q2s=q2.me&&q2.her?'оба ответили':q2.me?`ждём ${esc(pn())}`:q2.her?`${esc(pn())} ответил${g()?'':'а'} · ${ic('lock','xs')}`:'ответь первым';
  const dreams=D2.dreams,done=dreams.filter(d=>d.done).length;const fight=LDR.fighting();const pz=S.ldr.peace||{};
  return`${statusTile()}
+ ${setupCard(true)}
  <div class="acts2">
   <button id="uMiss">${ic('heart')}<span>Скучаю</span></button><button id="uNoteB">${ic('message-circle')}<span>Записка</span></button>
   <button id="uMic">${ic('mic')}<span>Голос</span></button><button id="uPh">${ic('camera')}<span>Фото</span></button></div>
@@ -2184,6 +2234,7 @@ function pairView(fi){const mt=LDR.moodToday(),q2=LDR.q2Today(),md=LDR.meetDays(
   <button class="tl wide chatT c-blue" id="tChat"><span class="ti">${ic('message-circle')}</span>${un?`<b class="badge">${un}</b>`:`<span class="ta">${ic('arrow-up-right')}</span>`}
    <span class="tb"><span class="tlb">Чат</span><span class="cprev">${last?`<em>${last.who==='me'?'ты':esc(pn())}:</em> `:''}${lastTxt}</span>${last?`<small>${when(last.ts)}</small>`:''}</span></button>
   ${herTile()}
+  ${T('tMe','user-round','Обо мне','',filledTxt('me'),'c-violet',`<span class="tav">${av('me')}</span>`)}
   ${T('tFire','flame','Огонёк',fi.n,`<span class="who2"><i class="${fi.me?'ok':''}">${av('me')}${fi.me?`<b>${ic('check','xs')}</b>`:''}</i><i class="${fi.her?'ok':''}">${av('her')}${fi.her?`<b>${ic('check','xs')}</b>`:''}</i><em>${fi.me&&fi.her?'засчитан':fi.me?'ждём':'твой ход'}</em></span>`,'c-orange'+(fi.risk?' risk':''))}
   ${T('tQ2','circle-help','Вопрос дня','',`<span class="qtx">${esc(LDR.q2Text())}</span><span class="qst ${q2.her&&!q2.me?'hot':''}">${q2s}</span>`,'q2 c-violet')}
   ${T('tMeet','calendar-heart','Встреча',md!=null?(md===0?'сегодня':md):'',md!=null?(md===0?'вы увидитесь':plural(md,'день','дня','дней')):'поставь дату','c-pink')}
@@ -2194,7 +2245,6 @@ function pairView(fi){const mt=LDR.moodToday(),q2=LDR.q2Today(),md=LDR.meetDays(
   ${T('tDreams','star','Мечты',dreams.length?`${done}<s>/${dreams.length}</s>`:'',dreams.length?'сбылось':'что сделать вместе','c-green')}
   ${T('tPeace','heart-handshake','Мир',fight?(pz.her&&!pz.me?'1/2':'ждём'):'',fight?(pz.her&&!pz.me?`${esc(pn())} хочет мириться`:'нажми'):'если поссорились',fight?'hot c-pink':'c-pink')}
   ${T('tDates','calendar-days','Вместе',daysTogether(),plural(daysTogether(),'день','дня','дней'),'c-gray')}
-  ${T('tMe','user-round','Обо мне','',filledTxt('me'),'c-gray',`<span class="tav">${av('me')}</span>`)}
   ${T('tSet','settings','Настройки','','уведомления, пара, аккаунт','wide set c-gray')}
  </div>`}
 function cycTile(){const i=CYC.info();if(!i)return T('tCyc','droplet','Цикл','','отметь месячные','c-rose');const p=CYC.PH[i.ph];
@@ -2222,6 +2272,7 @@ function keyCard(){return`<div class="ucard emp" style="text-align:left;align-it
 /* ---------- кнопки ---------- */
 function bind(){const on=(id,f)=>{const e=$(id);if(e)e.onclick=f};
  on('#uRetry',()=>{CERR='';render()});
+ $$('#us [data-su]').forEach(b=>b.onclick=()=>setupGo(b.dataset.su));
  on('#kOpen',()=>{sheet(`<div class="kk">ключ пары</div><div class="h2">Открыть записки</div><label class="field"><input id="kI" autocomplete="off" autocapitalize="characters" placeholder="Ссылка или секрет"></label><button class="btn dark" id="kGo">Открыть</button>`);
   $('#kGo').onclick=async()=>{if(await CLOUD.enterSecret($('#kI').value)){toast('Ключ на месте');closeSheet();render()}else toast('Не подошло: проверь секрет или ссылку')}});
  on('#uInv',openInvite);on('#uJoin',openJoin);on('#uFireS',openCare);
@@ -2487,11 +2538,12 @@ function locLine(v){if(v.state==='denied')return'у тебя нет доступ
 function locOpen(){return !!document.querySelector('#uSheet.on #locS')}
 /* моя локация: что сейчас и что нажать */
 function openLoc(){const st=GEO.state();const v=GEO.view();const [t1,t2]=MYLOC[st];const ios=PERM.isIOS,app=PERM.standalone();
- const steps=ios?`<ol class="steps"><li>Открой <strong>Настройки</strong> iPhone</li><li><strong>Конфиденциальность и безопасность</strong> → <strong>Службы геолокации</strong> — включи сверху</li><li>Ниже найди <strong>${app?'Сайты Safari':'Сайты Safari'}</strong> → выбери <strong>«При использовании»</strong></li><li>Вернись сюда и нажми «Проверить»</li></ol>`
+ const steps=ios?`<ol class="steps"><li>Открой <strong>Настройки</strong> iPhone</li><li><strong>Конфиденциальность и безопасность</strong> → <strong>Службы геолокации</strong> — включи сверху</li><li>Ниже найди <strong>«Сайты Safari»</strong> → <strong>«При использовании»</strong> и включи <strong>«Точная геопозиция»</strong></li><li>Вернись сюда и нажми «Проверить»</li></ol><div class="fine3">Не помогло? Настройки → Приложения → Safari → «Местоположение» → «Спрашивать». Потом «Проверить» и нажми «Разрешить».</div>`
   :`<ol class="steps"><li>Нажми на замок слева от адреса сайта</li><li><strong>Разрешения</strong> → <strong>Местоположение</strong> → <strong>Разрешить</strong></li><li>Вернись сюда и нажми «Проверить»</li></ol>`;
  sheet(`<div class="kk">твоя локация</div><div id="locS" class="locst ${st}"><span class="ld"></span><div><div class="h2">${t1}</div><div class="c">${st==='on'?'обновлено '+v.meAgo+' · видно '+(g()?'ему':'ей'):t2}</div></div></div>
   ${st==='denied'?steps:''}
   ${st==='off'?`<button class="btn dark" id="lcOn">${ic('map-pin','sm')}Включить</button>`:st==='denied'?`<button class="btn dark" id="lcRe">Проверить</button>`:st==='weak'?`<button class="btn dark" id="lcRe">Попробовать ещё раз</button>`:''}
+  ${st==='on'&&v.meAcc>1500?`<div class="tip2 big">${ic('map-pin','sm')}<span>Место примерное (±${Math.round(v.meAcc/1000)} км). ${ios?'Настройки → Конфиденциальность → Службы геолокации → Сайты Safari → включи «Точная геопозиция»':'Включи точное местоположение в настройках телефона'}</span></div>`:''}
   ${LDR.locAsked()&&st!=='on'?`<div class="tip2 big">${ic('map-pin','sm')}<span>${esc(pn())} просит включить локацию</span></div>`:''}
   <div class="fine3">Место обновляется, пока приложение открыто</div>
   ${st!=='off'?'<button class="btn ghost" id="lcOff">Выключить</button>':''}`);
@@ -2522,9 +2574,9 @@ function drawMap(box,v){const pts=[v.meP&&{p:v.meP,w:'me'},v.herP&&{p:v.herP,w:'
  if(!MAPV){const xs=pts.map(o=>MX(o.p.lng)),ys=pts.map(o=>MY(o.p.lat));let z=14;
   if(pts.length>1){const dx=Math.max(...xs)-Math.min(...xs),dy=Math.max(...ys)-Math.min(...ys);z=Math.floor(Math.log2(Math.min((W-90)/(256*Math.max(dx,1e-9)),(Hh-90)/(256*Math.max(dy,1e-9)))))}
   MAPV={cx:(Math.min(...xs)+Math.max(...xs))/2,cy:(Math.min(...ys)+Math.max(...ys))/2,z:Math.max(1,Math.min(17,z))}}
- box.innerHTML=`<div class="mt"></div><div class="mctl"><button data-z="1">${ic('plus')}</button><button data-z="-1">${ic('minus')}</button></div>
+ box.innerHTML=`<div class="mapl"></div><div class="mctl"><button data-z="1">${ic('plus')}</button><button data-z="-1">${ic('minus')}</button></div>
   <div class="mgo">${v.herP?`<button data-go="her">${av('her')}<span>${esc(pn())}</span></button>`:''}${v.meP?`<button data-go="me">${av('me')}<span>Я</span></button>`:''}</div><span class="attr">© OpenStreetMap</span>`;
- const L=box.querySelector('.mt');
+ const L=box.querySelector('.mapl');
  const paint=()=>{const {z}=MAPV;const hd=(window.devicePixelRatio||1)>=1.5&&z<19;const tz=hd?z+1:z,T=hd?128:256;   // чёткость на ретине
   const N=Math.pow(2,tz),x0=MAPV.cx*N*T-W/2,y0=MAPV.cy*N*T-Hh/2;let h='';
   for(let tx=Math.floor(x0/T);tx<=Math.floor((x0+W)/T);tx++)for(let ty=Math.floor(y0/T);ty<=Math.floor((y0+Hh)/T);ty++){if(ty<0||ty>=N)continue;const wx=((tx%N)+N)%N;
@@ -2562,7 +2614,7 @@ function openSettings(){const linked=S.pair.linked;
   ${!(CYC.info()&&CYC.info().auto)?`<div class="row2"><label class="field"><span class="lbl">Цикл, дней</span><input id="cyL" inputmode="numeric" value="${CYC.C.len}"></label><label class="field"><span class="lbl">Месячные, дней</span><input id="cyP" inputmode="numeric" value="${CYC.C.per}"></label></div>`:''}`:''}
   <div class="lst">
    <button id="sLoc"><i>${ic('map-pin','sm')}</i><span>Локация</span><em class="${GEO.state()==='on'?'':'warn'}">${MYLOC[GEO.state()][0]}</em>${ic('chevron-right','sm')}</button>
-   ${CLOUD.on?`<button id="sPush"><i>${ic('bell','sm')}</i><span>Включить уведомления</span>${ic('chevron-right','sm')}</button><button id="sTest"><i>${ic('bell','sm')}</i><span>Проверить уведомление</span>${ic('chevron-right','sm')}</button>`:''}
+   ${CLOUD.on?`<button id="sPush"><i>${ic('bell','sm')}</i><span>Уведомления</span><em class="${PERM.pushState()==='on'?'':'warn'}">${PERM.PUSHT[PERM.pushState()][0]}</em>${ic('chevron-right','sm')}</button>`:''}
    <a class="lnk" href="legal.html" target="_blank"><i>${ic('file-text','sm')}</i><span>Правила и конфиденциальность</span>${ic('chevron-right','sm')}</a>
    <button id="sTour"><i>${ic('circle-help','sm')}</i><span>Показать обучение</span>${ic('chevron-right','sm')}</button>
    ${linked?`<button id="sInv"><i>${ic('qr-code','sm')}</i><span>Код пары</span>${ic('chevron-right','sm')}</button>`:''}
@@ -2574,7 +2626,7 @@ function openSettings(){const linked=S.pair.linked;
  $$('#shSeg button').forEach(b=>b.onclick=()=>{CYC.setCfg({share:b.dataset.s});$$('#shSeg button').forEach(x=>x.classList.toggle('on',x===b))});
  {const cl=$('#cyL'),cp=$('#cyP');if(cl){const sv2=()=>CYC.setCfg({len:Math.min(45,Math.max(20,+cl.value||28)),per:Math.min(10,Math.max(2,+cp.value||5))});cl.onchange=sv2;cp.onchange=sv2}}
  const on=(id,f)=>{const e=$(id);if(e)e.onclick=f};
- on('#sLoc',openLoc);on('#sPush',()=>PERM.askPush(true));on('#sTest',()=>PERM.testPush());on('#sTour',()=>{closeSheet();tab('home');setTimeout(()=>TOUR.start(true),400)});
+ on('#sLoc',openLoc);on('#sPush',()=>PERM.openPush());on('#sTour',()=>{closeSheet();tab('home');setTimeout(()=>TOUR.start(true),400)});
  on('#sInv',openInvite);on('#sRen',()=>{sheet(`${H('имя малыша','Новое имя',linked?`${esc(pn())} увидит и предложит своё или согласится`:'')}<label class="field"><input id="rnI" maxlength="14" placeholder="${esc(S.pet.name||'')}"></label><button class="btn dark" id="rnOk">Предложить</button>`);
   $('#rnOk').onclick=()=>{const v=$('#rnI').value.trim();if(!v)return;NAME.propose(v);closeSheet()}});
  const confirm2=(id,title,sub,btn,fn)=>on(id,()=>{sheet(`${H('осторожно',title,sub)}<button class="btn dark" id="cfOk" style="background:#D9344F">${btn}</button><button class="btn ghost" id="cfNo">Отмена</button>`);
@@ -2636,7 +2688,7 @@ function ideas(q){const h=D2.cards.her;const ep=S.ans.elP;const lq=q.toLowerCase
 function reset(){D2={dreams:[],cards:{me:{},her:{}}};try{localStorage.removeItem(UK)}catch(e){}}
 function setCard(w,c){const old=JSON.stringify(D2.cards[w]);D2.cards[w]=Object.assign({},c);sv();if(old!==JSON.stringify(D2.cards[w])&&window.TAB==='us')render()}
 function answer(k,v){D2.cards.me[k]=v;sv();CLOUD.saveCard(D2.cards.me)}
-return{render,reset,sheet,close:closeSheet,go,cards:()=>D2.cards,setCard,answer,fields:()=>fieldsFor('me'),demoLink,openInvite,openJoin,openMood,syncDreams,
+return{sheetOpen:()=>$('#uSheet').classList.contains('on'),openSettings,render,reset,sheet,close:closeSheet,go,cards:()=>D2.cards,setCard,answer,fields:()=>fieldsFor('me'),demoLink,openInvite,openJoin,openMood,syncDreams,
  openLoc,locOpen,mapOpen,pickPhoto,openHer,openHerNow,openQ2,openPeace,openChat,openCare,openMap,unread,chatOpen,chatAdd,refreshFeed};})();
 window.US=US;
 
