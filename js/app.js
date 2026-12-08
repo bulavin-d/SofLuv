@@ -675,7 +675,7 @@ const CLOUD=(()=>{
 const CFG=window.SOFLUV_CONFIG||{};
 const on=!!(CFG.url&&CFG.anonKey&&window.supabase&&window.supabase.createClient);
 let sb=null,me=null,cp=null,ch=null,partner=null;     // cp — строка пары
-if(on)sb=window.supabase.createClient(CFG.url,CFG.anonKey,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'sofluv-auth',detectSessionInUrl:false}});
+if(on)sb=window.supabase.createClient(CFG.url,CFG.anonKey,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'sofluv-auth',detectSessionInUrl:true}});
 const ready=()=>on&&!!me&&!!cp;
 const side=()=>cp&&me?(cp.a===me.id?0:1):0;                 // я — a (0) или b (1)
 const pid=()=>cp?(side()===0?cp.b:cp.a):null;                 // id партнёра
@@ -683,8 +683,11 @@ const todayISO=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezone
 let todayWho={me:false,her:false};
 /* ---------- вход ---------- */
 async function session(){if(!on)return null;const {data}=await sb.auth.getSession();me=data.session?data.session.user:null;return me}
-async function sendCode(email){const {error}=await sb.auth.signInWithOtp({email,options:{shouldCreateUser:true}});if(error)throw error;return true}
-async function verify(email,code){const {data,error}=await sb.auth.verifyOtp({email,token:code,type:'email'});if(error)throw error;me=data.user;
+async function sendCode(email){email=(email||'').trim().toLowerCase();const {error}=await sb.auth.signInWithOtp({email,options:{shouldCreateUser:true,emailRedirectTo:location.origin+location.pathname}});if(error)throw error;return true}
+async function verify(email,code){email=(email||'').trim().toLowerCase();code=(code||'').replace(/\D/g,'');
+ // новому человеку Supabase шлёт письмо «подтверждение», вернувшемуся — «вход»; пробуем оба вида кода
+ let r=await sb.auth.verifyOtp({email,token:code,type:'email'});if(r.error&&!/rate|many/i.test(r.error.message))r=await sb.auth.verifyOtp({email,token:code,type:'signup'});
+ const {data,error}=r;if(error)throw error;me=data.user;
  await sb.from('profiles').upsert({id:me.id},{onConflict:'id',ignoreDuplicates:true});return me}
 async function signOut(){try{await sb.auth.signOut()}catch(e){}await SEC.forget();me=null;cp=null}
 /* ---------- пара ---------- */
@@ -785,7 +788,7 @@ async function enablePush(){if(!ready()||!CFG.vapidPublicKey)throw new Error('П
  const j=sub.toJSON();await sb.from('push_subs').upsert({user_id:me.id,endpoint:j.endpoint,p256dh:j.keys.p256dh,auth:j.keys.auth},{onConflict:'endpoint'});return true}
 async function savePushPrefs(){if(ready())await saveProfile({push_prefs:S.push})}
 /* ---------- старт ---------- */
-async function boot(){if(!on)return false;await session();if(!me)return false;await SEC.load();try{await ensureCouple();await streakCheck();await syncLdr();saveBasics();if(window.CYC)CYC.share()}catch(e){console.warn(e)}return true}
+async function boot(){if(!on)return false;await session();if(!me)return false;await SEC.load();try{await ensureCouple();if(S.me&&S.me.name)saveName(S.me.name).catch(()=>{});await streakCheck();await syncLdr();saveBasics();if(window.CYC)CYC.share()}catch(e){console.warn(e)}return true}
 /* записки-ответы за последние 2 суток → настроение, вопрос дня, мир */
 async function syncLdr(){if(!ready()||!window.LDR)return;const {data}=await sb.from('notes').select('*').eq('couple',cp.id).eq('kind','answer').neq('who',me.id).gte('at',new Date(Date.now()-40*864e5).toISOString()).order('at').limit(300);for(const n of data||[])LDR.incoming(await SEC.dec(n.box))}
 return{on,boot,ready,session,sendCode,verify,signOut,createPair,joinPair,ensureCouple,namePet,setSince,pendingInvite,parseInvite,inviteLink,loadCouple,care,buy,setPet,lookChanged,warmEgg,streakRestore,
@@ -1482,18 +1485,19 @@ const inName=$('#inName'),inEmail=$('#inEmail');
 inName.value=S.me.name||'';inEmail.value=S.me.email||'';
 if(!CLOUD.on){$('#emailF').classList.add('hide');$('#helloFine span').textContent='Демо-режим: сервер не подключён, всё хранится только на этом телефоне.'}
 const emailOk=v=>/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
-const chkHello=()=>$('#helloGo').disabled=inName.value.trim().length<1||(CLOUD.on&&!emailOk(inEmail.value.trim()));
+const chkHello=()=>{if(CLOUD.on)$('#emailF').classList.toggle('hide',!!CLOUD.me());$('#helloGo').disabled=inName.value.trim().length<1||(CLOUD.on&&!CLOUD.me()&&!emailOk(inEmail.value.trim()))};
 inName.oninput=chkHello;inEmail.oninput=chkHello;chkHello();
 let otpWait=0;
-async function sendOtp(){const e=inEmail.value.trim();$('#codeS').textContent=`Отправили код на ${e}. Письмо может прийти в «Спам».`;
+async function sendOtp(){const e=inEmail.value.trim();$('#codeS').textContent=`Отправили письмо на ${e}. Введи код из него — или просто нажми в письме на кнопку входа. Проверь «Спам».`;
  try{await CLOUD.sendCode(e);otpWait=Date.now()}catch(err){toast(/rate/i.test(err.message)?'Слишком часто — подожди минуту':'Не получилось отправить код');throw err}}
-$('#helloGo').onclick=async()=>{S.me.name=inName.value.trim();S.me.email=inEmail.value.trim();document.activeElement.blur();M.v0-=.3;save();
+$('#helloGo').onclick=async()=>{S.me.name=inName.value.trim();S.me.email=inEmail.value.trim()||S.me.email;document.activeElement.blur();M.v0-=.3;save();
  if(!CLOUD.on){setStage(nextStage());return}
+ if(CLOUD.me()){const b=$('#helloGo');b.disabled=true;try{await CLOUD.ensureCouple();await CLOUD.saveName(S.me.name).catch(()=>{})}catch(e){}b.disabled=false;setStage(nextStage());return}  // уже вошёл по ссылке из письма
  const b=$('#helloGo');b.disabled=true;b.textContent='Отправляем…';try{await sendOtp();setStage('code')}catch(e){}b.textContent='Дальше';chkHello()};
 const inOtp=$('#inOtp');inOtp.oninput=()=>{inOtp.value=inOtp.value.replace(/\D/g,'').slice(0,8);$('#otpGo').disabled=inOtp.value.length<6};
 $('#otpGo').onclick=async()=>{const b=$('#otpGo');b.disabled=true;b.textContent='Проверяем…';
- try{await CLOUD.verify(S.me.email,inOtp.value)}catch(e){toast('Код не подошёл или устарел');inOtp.value='';b.textContent='Войти';return}
- b.textContent='Входим…';try{await CLOUD.ensureCouple();await CLOUD.saveName(S.me.name).catch(()=>{});await CLOUD.saveBasics().catch(()=>{})}catch(e){toast('Сервер не ответил — попробуй ещё раз');b.textContent='Войти';b.disabled=false;return}
+ try{await CLOUD.verify(S.me.email,inOtp.value)}catch(e){const m=String(e&&e.message||e);toast(/expired|invalid/i.test(m)?'Код не подошёл или устарел — возьми из последнего письма':/rate|many/i.test(m)?'Слишком много попыток — подожди минуту':'Не вошли: '+m.slice(0,70));inOtp.value='';b.textContent='Войти';return}
+ b.textContent='Входим…';try{await CLOUD.ensureCouple();await CLOUD.saveName(S.me.name).catch(()=>{});await CLOUD.saveBasics().catch(()=>{})}catch(e){toast('Вошли, но пара не создалась: '+String(e&&e.message||e).slice(0,60));b.textContent='Войти';b.disabled=false;return}
  b.textContent='Войти';setStage(nextStage())};
 $('#otpAgain').onclick=async()=>{if(Date.now()-otpWait<60000){toast('Можно через минуту');return}try{await sendOtp();toast('Отправили новый код')}catch(e){}};
 
@@ -1716,11 +1720,13 @@ cv.addEventListener('pointerup',endPT);cv.addEventListener('pointercancel',endPT
 
 window.uiTick=dt=>{if(OB.stage==='home'&&(window.__f=(window.__f||0)+1)%30===0)updHud()};
 
+/* тост живёт поверх всего — иначе на экранах входа ошибки не видно */
+document.body.appendChild($('#toast'));
 /* ---------- старт ---------- */
 if(S.stage!=='home'&&S.stage!=='boot'&&!(S.me&&S.me.name))S.stage='boot';
 if(S.stage==='home'&&S.ans&&S.ans.el){OB.stage='home';SC.ob=SC.obT=0;M.form=1;M.R=M.Rt=.27;M.eyeA=1;M.blur=0;LK.appW=1;LK.coreA=.55;stepLook(0,true);M.x=M.rx=M.tx=0;M.y=M.ry=M.ty=homeY();if(S.sleep){M.mode='sleep'}SKY.d=skyGoal();$('#boot').style.opacity=0;onStage('home');}
 else{S.stage='boot';OB.stage='boot';OB.t0=0;}
-CLOUD.boot().then(ok=>{if(!CLOUD.on)return;if(!ok&&OB.stage==='home'){setStage('hello')}if(ok&&OB.stage==='home')updHud();if(ok&&OB.stage!=='home'&&OB.stage!=='boot'){const st=nextStage();if(st!==OB.stage&&st!=='hello')setStage(st)}});
+CLOUD.boot().then(ok=>{if(!CLOUD.on)return;if(!ok&&OB.stage==='home'){setStage('hello')}chkHello();if(ok&&OB.stage==='home')updHud();if(ok&&OB.stage!=='home'&&OB.stage!=='boot'){const st=nextStage();if(st!==OB.stage&&st!=='hello')setStage(st)}});
 
 /* ---------- полный сброс без перезагрузки страницы (в просмотрщике перезагрузка и confirm() могут быть заблокированы) ---------- */
 function hardReset(){

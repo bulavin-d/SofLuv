@@ -8,7 +8,7 @@ const CLOUD=(()=>{
 const CFG=window.SOFLUV_CONFIG||{};
 const on=!!(CFG.url&&CFG.anonKey&&window.supabase&&window.supabase.createClient);
 let sb=null,me=null,cp=null,ch=null,partner=null;     // cp — строка пары
-if(on)sb=window.supabase.createClient(CFG.url,CFG.anonKey,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'sofluv-auth',detectSessionInUrl:false}});
+if(on)sb=window.supabase.createClient(CFG.url,CFG.anonKey,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'sofluv-auth',detectSessionInUrl:true}});
 const ready=()=>on&&!!me&&!!cp;
 const side=()=>cp&&me?(cp.a===me.id?0:1):0;                 // я — a (0) или b (1)
 const pid=()=>cp?(side()===0?cp.b:cp.a):null;                 // id партнёра
@@ -16,8 +16,11 @@ const todayISO=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezone
 let todayWho={me:false,her:false};
 /* ---------- вход ---------- */
 async function session(){if(!on)return null;const {data}=await sb.auth.getSession();me=data.session?data.session.user:null;return me}
-async function sendCode(email){const {error}=await sb.auth.signInWithOtp({email,options:{shouldCreateUser:true}});if(error)throw error;return true}
-async function verify(email,code){const {data,error}=await sb.auth.verifyOtp({email,token:code,type:'email'});if(error)throw error;me=data.user;
+async function sendCode(email){email=(email||'').trim().toLowerCase();const {error}=await sb.auth.signInWithOtp({email,options:{shouldCreateUser:true,emailRedirectTo:location.origin+location.pathname}});if(error)throw error;return true}
+async function verify(email,code){email=(email||'').trim().toLowerCase();code=(code||'').replace(/\D/g,'');
+ // новому человеку Supabase шлёт письмо «подтверждение», вернувшемуся — «вход»; пробуем оба вида кода
+ let r=await sb.auth.verifyOtp({email,token:code,type:'email'});if(r.error&&!/rate|many/i.test(r.error.message))r=await sb.auth.verifyOtp({email,token:code,type:'signup'});
+ const {data,error}=r;if(error)throw error;me=data.user;
  await sb.from('profiles').upsert({id:me.id},{onConflict:'id',ignoreDuplicates:true});return me}
 async function signOut(){try{await sb.auth.signOut()}catch(e){}await SEC.forget();me=null;cp=null}
 /* ---------- пара ---------- */
@@ -118,7 +121,7 @@ async function enablePush(){if(!ready()||!CFG.vapidPublicKey)throw new Error('П
  const j=sub.toJSON();await sb.from('push_subs').upsert({user_id:me.id,endpoint:j.endpoint,p256dh:j.keys.p256dh,auth:j.keys.auth},{onConflict:'endpoint'});return true}
 async function savePushPrefs(){if(ready())await saveProfile({push_prefs:S.push})}
 /* ---------- старт ---------- */
-async function boot(){if(!on)return false;await session();if(!me)return false;await SEC.load();try{await ensureCouple();await streakCheck();await syncLdr();saveBasics();if(window.CYC)CYC.share()}catch(e){console.warn(e)}return true}
+async function boot(){if(!on)return false;await session();if(!me)return false;await SEC.load();try{await ensureCouple();if(S.me&&S.me.name)saveName(S.me.name).catch(()=>{});await streakCheck();await syncLdr();saveBasics();if(window.CYC)CYC.share()}catch(e){console.warn(e)}return true}
 /* записки-ответы за последние 2 суток → настроение, вопрос дня, мир */
 async function syncLdr(){if(!ready()||!window.LDR)return;const {data}=await sb.from('notes').select('*').eq('couple',cp.id).eq('kind','answer').neq('who',me.id).gte('at',new Date(Date.now()-40*864e5).toISOString()).order('at').limit(300);for(const n of data||[])LDR.incoming(await SEC.dec(n.box))}
 return{on,boot,ready,session,sendCode,verify,signOut,createPair,joinPair,ensureCouple,namePet,setSince,pendingInvite,parseInvite,inviteLink,loadCouple,care,buy,setPet,lookChanged,warmEgg,streakRestore,
