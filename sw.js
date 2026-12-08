@@ -1,6 +1,6 @@
 /* SofLuv · service worker: офлайн-оболочка + web push от малыша.
    Кэшируются только файлы приложения. Данные пары (Supabase) никогда не кэшируются. */
-const V='sofluv-v10';
+const V='sofluv-v11';
 const SHELL=['./','index.html','css/app.css','js/app.js','config.js','vendor/supabase.js','vendor/qrcode.js','manifest.webmanifest','icons/icon-192.png',
  'fonts/inter-tight-cyrillic-wght-normal.woff2','fonts/inter-tight-latin-wght-normal.woff2','fonts/inter-cyrillic-wght-normal.woff2','fonts/inter-latin-wght-normal.woff2'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});

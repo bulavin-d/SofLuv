@@ -1863,8 +1863,7 @@ if(S.stage==='home'&&S.ans&&S.ans.el){OB.stage='home';SC.ob=SC.obT=0;M.form=1;M.
 else{S.stage='boot';OB.stage='boot';OB.t0=0;}
 /* обновлённые правила: один раз, тем, кто зарегистрировался раньше */
 function termsCheck(){if((S.terms||0)>=3||!CLOUD.on||!CLOUD.me()||OB.stage!=='home'||!window.US)return;
- US.sheet(`<div class="kk">правила</div><div class="h2">Обновили правила</div><div class="sub">Данные теперь хранятся на защищённом сервере без ключа на телефоне — поэтому ничего не теряется при новом телефоне. Модерация может проверять сообщения и фото. Место и цикл — нет.</div>
-  <button class="btn dark" id="trOk">Принимаю</button><a class="btn ghost" href="legal.html" target="_blank">Прочитать правила</a>`);
+ US.sheet(`<div class="h2">Обновили правила</div><a class="btn ghost" href="legal.html" target="_blank">Читать правила</a><button class="btn dark" id="trOk">Принимаю</button>`);
  $('#trOk').onclick=()=>{S.terms=3;save();US.close()}}
 setTimeout(termsCheck,4000);
 {let m='';try{m=sessionStorage.getItem('sofluv-msg')||'';sessionStorage.removeItem('sofluv-msg')}catch(e){}if(m)setTimeout(()=>toast(m),1800)}
