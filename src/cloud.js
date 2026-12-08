@@ -148,6 +148,12 @@ async function enablePush(){if(!ready()||!CFG.vapidPublicKey)throw new Error('П
  const perm=await Notification.requestPermission();if(perm!=='granted')throw new Error('Уведомления запрещены в настройках');
  const reg=await navigator.serviceWorker.ready;const sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8(CFG.vapidPublicKey)});
  const j=sub.toJSON();await sb.from('push_subs').upsert({user_id:me.id,endpoint:j.endpoint,p256dh:j.keys.p256dh,auth:j.keys.auth},{onConflict:'endpoint'});return true}
+/* уведомления уже разрешены — тихо проверяем подписку при каждом запуске (без вопросов человеку).
+   Чинит тех, кто разрешил раньше, чем на сервере появился ключ пушей, и протухшие подписки */
+async function syncPush(){try{if(!ready()||!CFG.vapidPublicKey||!('Notification' in window)||Notification.permission!=='granted'||!('serviceWorker' in navigator)||!('PushManager' in window))return;
+ const reg=await navigator.serviceWorker.ready;let sub=await reg.pushManager.getSubscription();
+ if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8(CFG.vapidPublicKey)});
+ const j=sub.toJSON();const {error}=await sb.from('push_subs').upsert({user_id:me.id,endpoint:j.endpoint,p256dh:j.keys.p256dh,auth:j.keys.auth},{onConflict:'endpoint'});if(error)reportErr('push-sync',error)}catch(e){reportErr('push-sync',e)}}
 async function savePushPrefs(){if(ready())await saveProfile({push_prefs:S.push})}
 /* ---------- журнал ошибок: пишем на сервер коротко, без личного — чтобы чинить по логам, а не по скринам ---------- */
 let errN=0,errLast='';function reportErr(where,e){const msg=String(e&&(e.message||e.msg)||e).slice(0,300);console.warn(where,msg);if(!on||!me||errN>20||msg===errLast)return;errN++;errLast=msg;
@@ -159,7 +165,7 @@ async function checkBan(){try{const {data}=await sb.from('bans').select('user_id
 async function deleteMe(){await purgeMyMedia();const {error}=await sb.rpc('delete_me');if(error)throw error;await SEC.forget();try{await sb.auth.signOut()}catch(e){}}
 /* ---------- старт ---------- */
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&cp&&me)sb.from('couples').select('id').eq('id',cp.id).then(({data})=>{if(data&&!data.length)coupleGone()})});
-async function boot(){if(!on)return false;await session();if(!me)return false;await SEC.load();try{await ensureCouple();if(S.me&&S.me.name)saveName(S.me.name).catch(()=>{});await streakCheck();await syncLdr();saveBasics();if(window.CYC)CYC.share()}catch(e){console.warn(e)}return true}
+async function boot(){if(!on)return false;await session();if(!me)return false;await SEC.load();try{await ensureCouple();if(S.me&&S.me.name)saveName(S.me.name).catch(()=>{});await streakCheck();await syncLdr();saveBasics();if(window.CYC)CYC.share();syncPush()}catch(e){console.warn(e)}return true}
 /* записки-ответы за последние 2 суток → настроение, вопрос дня, мир */
 async function syncLdr(){if(!ready()||!window.LDR)return;const {data}=await sb.from('notes').select('*').eq('couple',cp.id).eq('kind','answer').neq('who',me.id).gte('at',new Date(Date.now()-40*864e5).toISOString()).order('at').limit(300);for(const n of data||[])LDR.incoming(await SEC.dec(n.box))}
 return{maybeEscrow,checkBan,reportErr,deleteMe,saveProfile,on,boot,ready,session,sendCode,verify,signOut,createPair,joinPair,ensureCouple,leaveCouple,listDreams,addDream,updDream,delDream,enterSecret,needKey:()=>false,namePet,setSince,pendingInvite,parseInvite,inviteLink,loadCouple,care,buy,setPet,lookChanged,warmEgg,streakRestore,

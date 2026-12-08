@@ -32,18 +32,23 @@ function refreshUI(){if(window.US){if(US.mapOpen())US.openMap(true);else if(US.l
 /* состояние моего места — для экранов */
 function state(){if(G.mode==='off')return'off';if(last&&Date.now()-last.t<15*6e4)return'on';if(G.err===1)return'denied';if(G.err)return'weak';return last?'on':'search'}
 /* включить по нажатию: запрос сразу в жесте (iPhone иначе может не спросить) */
-function request(){G.err=0;G.mode='exact';save();stop();if(!navigator.geolocation){G.err=2;refreshUI();return}
+function request(){G.err=0;G.mode='exact';G.userOff=false;save();stop();if(!navigator.geolocation){G.err=2;refreshUI();return}
  navigator.geolocation.getCurrentPosition(onPos,onErr,{enableHighAccuracy:true,maximumAge:0,timeout:20000});
  watch=navigator.geolocation.watchPosition(onPos,onErr,{enableHighAccuracy:true,maximumAge:12e4,timeout:30000});refreshUI()}
 /* браузер сообщает, разрешено ли место. Разрешили в настройках — сразу начинаем */
-try{navigator.permissions&&navigator.permissions.query({name:'geolocation'}).then(p=>{const f=()=>{if(p.state==='denied'){G.err=1}else if(G.err===1){G.err=0;if(G.mode!=='off')start()}refreshUI()};f();p.onchange=f}).catch(()=>{})}catch(e){}
+/* место уже разрешено в телефоне, а человек сам не выключал — включаем молча, без вопросов */
+try{navigator.permissions&&navigator.permissions.query({name:'geolocation'}).then(p=>{const f=()=>{
+ if(p.state==='denied'){G.err=1}
+ else if(p.state==='granted'&&G.mode==='off'&&!G.userOff){G.err=0;G.mode='exact';save();if(OB.stage==='home')start()}
+ else if(G.err===1){G.err=0;if(G.mode!=='off')start()}
+ refreshUI()};f();p.onchange=f}).catch(()=>{})}catch(e){}
 function start(){if(!navigator.geolocation||G.mode==='off'){weatherByIP();return}
  navigator.geolocation.getCurrentPosition(onPos,onErr,{enableHighAccuracy:G.mode==='exact',maximumAge:6e4,timeout:15000});
  if(watch==null)watch=navigator.geolocation.watchPosition(onPos,onErr,{enableHighAccuracy:G.mode==='exact',maximumAge:12e4,timeout:20000})}
 /* сервер стал доступен позже, чем пришло место — отправляем сразу */
 function flush(){if(last&&G.mode!=='off'&&window.CLOUD&&CLOUD.ready()){lastSent=Date.now();CLOUD.saveGeo(shareBox(last)||{off:true}).catch(()=>{lastSent=0})}}
 function stop(){if(watch!=null){navigator.geolocation.clearWatch(watch);watch=null}}
-async function setMode(m){G.mode=m;save();if(m==='off'){stop();G.err=0;if(window.CLOUD&&CLOUD.ready())CLOUD.saveGeo({off:true}).catch(()=>{})}else{stop();start()}}
+async function setMode(m){G.mode=m;G.userOff=m==='off';save();if(m==='off'){stop();G.err=0;if(window.CLOUD&&CLOUD.ready())CLOUD.saveGeo({off:true}).catch(()=>{})}else{stop();start()}}
 function setPause(ms){G.pause=ms?Date.now()+ms:0;save();if(last&&window.CLOUD&&CLOUD.ready())CLOUD.saveGeo(shareBox(last)||{off:true})}
 function addPlace(n){if(!last)return false;G.places=G.places.filter(p=>p.n!==n);G.places.push({n,lat:last.lat,lng:last.lng,r:150});save();if(window.CLOUD&&CLOUD.ready())CLOUD.saveGeo(shareBox(last)||{off:true});return true}
 function partner(box,at){partnerBox=box;partnerAt=at?Date.parse(at):null;if(box&&box.lat)weather(1,box)}

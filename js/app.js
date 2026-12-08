@@ -820,6 +820,12 @@ async function enablePush(){if(!ready()||!CFG.vapidPublicKey)throw new Error('П
  const perm=await Notification.requestPermission();if(perm!=='granted')throw new Error('Уведомления запрещены в настройках');
  const reg=await navigator.serviceWorker.ready;const sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8(CFG.vapidPublicKey)});
  const j=sub.toJSON();await sb.from('push_subs').upsert({user_id:me.id,endpoint:j.endpoint,p256dh:j.keys.p256dh,auth:j.keys.auth},{onConflict:'endpoint'});return true}
+/* уведомления уже разрешены — тихо проверяем подписку при каждом запуске (без вопросов человеку).
+   Чинит тех, кто разрешил раньше, чем на сервере появился ключ пушей, и протухшие подписки */
+async function syncPush(){try{if(!ready()||!CFG.vapidPublicKey||!('Notification' in window)||Notification.permission!=='granted'||!('serviceWorker' in navigator)||!('PushManager' in window))return;
+ const reg=await navigator.serviceWorker.ready;let sub=await reg.pushManager.getSubscription();
+ if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8(CFG.vapidPublicKey)});
+ const j=sub.toJSON();const {error}=await sb.from('push_subs').upsert({user_id:me.id,endpoint:j.endpoint,p256dh:j.keys.p256dh,auth:j.keys.auth},{onConflict:'endpoint'});if(error)reportErr('push-sync',error)}catch(e){reportErr('push-sync',e)}}
 async function savePushPrefs(){if(ready())await saveProfile({push_prefs:S.push})}
 /* ---------- журнал ошибок: пишем на сервер коротко, без личного — чтобы чинить по логам, а не по скринам ---------- */
 let errN=0,errLast='';function reportErr(where,e){const msg=String(e&&(e.message||e.msg)||e).slice(0,300);console.warn(where,msg);if(!on||!me||errN>20||msg===errLast)return;errN++;errLast=msg;
@@ -831,7 +837,7 @@ async function checkBan(){try{const {data}=await sb.from('bans').select('user_id
 async function deleteMe(){await purgeMyMedia();const {error}=await sb.rpc('delete_me');if(error)throw error;await SEC.forget();try{await sb.auth.signOut()}catch(e){}}
 /* ---------- старт ---------- */
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&cp&&me)sb.from('couples').select('id').eq('id',cp.id).then(({data})=>{if(data&&!data.length)coupleGone()})});
-async function boot(){if(!on)return false;await session();if(!me)return false;await SEC.load();try{await ensureCouple();if(S.me&&S.me.name)saveName(S.me.name).catch(()=>{});await streakCheck();await syncLdr();saveBasics();if(window.CYC)CYC.share()}catch(e){console.warn(e)}return true}
+async function boot(){if(!on)return false;await session();if(!me)return false;await SEC.load();try{await ensureCouple();if(S.me&&S.me.name)saveName(S.me.name).catch(()=>{});await streakCheck();await syncLdr();saveBasics();if(window.CYC)CYC.share();syncPush()}catch(e){console.warn(e)}return true}
 /* записки-ответы за последние 2 суток → настроение, вопрос дня, мир */
 async function syncLdr(){if(!ready()||!window.LDR)return;const {data}=await sb.from('notes').select('*').eq('couple',cp.id).eq('kind','answer').neq('who',me.id).gte('at',new Date(Date.now()-40*864e5).toISOString()).order('at').limit(300);for(const n of data||[])LDR.incoming(await SEC.dec(n.box))}
 return{maybeEscrow,checkBan,reportErr,deleteMe,saveProfile,on,boot,ready,session,sendCode,verify,signOut,createPair,joinPair,ensureCouple,leaveCouple,listDreams,addDream,updDream,delDream,enterSecret,needKey:()=>false,namePet,setSince,pendingInvite,parseInvite,inviteLink,loadCouple,care,buy,setPet,lookChanged,warmEgg,streakRestore,
@@ -1406,18 +1412,23 @@ function refreshUI(){if(window.US){if(US.mapOpen())US.openMap(true);else if(US.l
 /* состояние моего места — для экранов */
 function state(){if(G.mode==='off')return'off';if(last&&Date.now()-last.t<15*6e4)return'on';if(G.err===1)return'denied';if(G.err)return'weak';return last?'on':'search'}
 /* включить по нажатию: запрос сразу в жесте (iPhone иначе может не спросить) */
-function request(){G.err=0;G.mode='exact';save();stop();if(!navigator.geolocation){G.err=2;refreshUI();return}
+function request(){G.err=0;G.mode='exact';G.userOff=false;save();stop();if(!navigator.geolocation){G.err=2;refreshUI();return}
  navigator.geolocation.getCurrentPosition(onPos,onErr,{enableHighAccuracy:true,maximumAge:0,timeout:20000});
  watch=navigator.geolocation.watchPosition(onPos,onErr,{enableHighAccuracy:true,maximumAge:12e4,timeout:30000});refreshUI()}
 /* браузер сообщает, разрешено ли место. Разрешили в настройках — сразу начинаем */
-try{navigator.permissions&&navigator.permissions.query({name:'geolocation'}).then(p=>{const f=()=>{if(p.state==='denied'){G.err=1}else if(G.err===1){G.err=0;if(G.mode!=='off')start()}refreshUI()};f();p.onchange=f}).catch(()=>{})}catch(e){}
+/* место уже разрешено в телефоне, а человек сам не выключал — включаем молча, без вопросов */
+try{navigator.permissions&&navigator.permissions.query({name:'geolocation'}).then(p=>{const f=()=>{
+ if(p.state==='denied'){G.err=1}
+ else if(p.state==='granted'&&G.mode==='off'&&!G.userOff){G.err=0;G.mode='exact';save();if(OB.stage==='home')start()}
+ else if(G.err===1){G.err=0;if(G.mode!=='off')start()}
+ refreshUI()};f();p.onchange=f}).catch(()=>{})}catch(e){}
 function start(){if(!navigator.geolocation||G.mode==='off'){weatherByIP();return}
  navigator.geolocation.getCurrentPosition(onPos,onErr,{enableHighAccuracy:G.mode==='exact',maximumAge:6e4,timeout:15000});
  if(watch==null)watch=navigator.geolocation.watchPosition(onPos,onErr,{enableHighAccuracy:G.mode==='exact',maximumAge:12e4,timeout:20000})}
 /* сервер стал доступен позже, чем пришло место — отправляем сразу */
 function flush(){if(last&&G.mode!=='off'&&window.CLOUD&&CLOUD.ready()){lastSent=Date.now();CLOUD.saveGeo(shareBox(last)||{off:true}).catch(()=>{lastSent=0})}}
 function stop(){if(watch!=null){navigator.geolocation.clearWatch(watch);watch=null}}
-async function setMode(m){G.mode=m;save();if(m==='off'){stop();G.err=0;if(window.CLOUD&&CLOUD.ready())CLOUD.saveGeo({off:true}).catch(()=>{})}else{stop();start()}}
+async function setMode(m){G.mode=m;G.userOff=m==='off';save();if(m==='off'){stop();G.err=0;if(window.CLOUD&&CLOUD.ready())CLOUD.saveGeo({off:true}).catch(()=>{})}else{stop();start()}}
 function setPause(ms){G.pause=ms?Date.now()+ms:0;save();if(last&&window.CLOUD&&CLOUD.ready())CLOUD.saveGeo(shareBox(last)||{off:true})}
 function addPlace(n){if(!last)return false;G.places=G.places.filter(p=>p.n!==n);G.places.push({n,lat:last.lat,lng:last.lng,r:150});save();if(window.CLOUD&&CLOUD.ready())CLOUD.saveGeo(shareBox(last)||{off:true});return true}
 function partner(box,at){partnerBox=box;partnerAt=at?Date.parse(at):null;if(box&&box.lat)weather(1,box)}
