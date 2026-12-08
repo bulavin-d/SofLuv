@@ -826,6 +826,11 @@ async function syncPush(){try{if(!ready()||!CFG.vapidPublicKey||!('Notification'
  const reg=await navigator.serviceWorker.ready;let sub=await reg.pushManager.getSubscription();
  if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8(CFG.vapidPublicKey)});
  const j=sub.toJSON();const {error}=await sb.from('push_subs').upsert({user_id:me.id,endpoint:j.endpoint,p256dh:j.keys.p256dh,auth:j.keys.auth},{onConflict:'endpoint'});if(error)reportErr('push-sync',error)}catch(e){reportErr('push-sync',e)}}
+/* фото профиля: 512 px в хранилище пары, в карточке — только путь и маленькое превью */
+async function uploadAva(blob,old){if(!ready())return null;const path=`${cp.id}/ava-${me.id}-${Date.now()}.jpg`;
+ const {error}=await sb.storage.from('media').upload(path,blob,{contentType:'image/jpeg',upsert:false});if(error)throw error;
+ if(old&&old.includes('/ava-'+me.id))sb.storage.from('media').remove([old]).then(()=>{},()=>{});return path}
+async function fileBlob(path){const {data,error}=await sb.storage.from('media').download(path);if(error)throw error;return data}
 async function savePushPrefs(){if(ready())await saveProfile({push_prefs:S.push})}
 /* ---------- журнал ошибок: пишем на сервер коротко, без личного — чтобы чинить по логам, а не по скринам ---------- */
 let errN=0,errLast='';function reportErr(where,e){const msg=String(e&&(e.message||e.msg)||e).slice(0,300);console.warn(where,msg);if(!on||!me||errN>20||msg===errLast)return;errN++;errLast=msg;
@@ -840,7 +845,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&cp&&me)sb
 async function boot(){if(!on)return false;await session();if(!me)return false;await SEC.load();try{await ensureCouple();if(S.me&&S.me.name)saveName(S.me.name).catch(()=>{});await streakCheck();await syncLdr();saveBasics();if(window.CYC)CYC.share();syncPush()}catch(e){console.warn(e)}return true}
 /* записки-ответы за последние 2 суток → настроение, вопрос дня, мир */
 async function syncLdr(){if(!ready()||!window.LDR)return;const {data}=await sb.from('notes').select('*').eq('couple',cp.id).eq('kind','answer').neq('who',me.id).gte('at',new Date(Date.now()-40*864e5).toISOString()).order('at').limit(300);for(const n of data||[])LDR.incoming(await SEC.dec(n.box))}
-return{maybeEscrow,checkBan,reportErr,deleteMe,saveProfile,on,boot,ready,session,sendCode,verify,signOut,createPair,joinPair,ensureCouple,leaveCouple,listDreams,addDream,updDream,delDream,enterSecret,needKey:()=>false,namePet,setSince,pendingInvite,parseInvite,inviteLink,loadCouple,care,buy,setPet,lookChanged,warmEgg,streakRestore,
+return{uploadAva,fileBlob,maybeEscrow,checkBan,reportErr,deleteMe,saveProfile,on,boot,ready,session,sendCode,verify,signOut,createPair,joinPair,ensureCouple,leaveCouple,listDreams,addDream,updDream,delDream,enterSecret,needKey:()=>false,namePet,setSince,pendingInvite,parseInvite,inviteLink,loadCouple,care,buy,setPet,lookChanged,warmEgg,streakRestore,
  saveCard,saveName,saveBasics,saveWx,setMeet,syncLdr,sendNote,openNote,listNotes,saveGeo,enablePush,savePushPrefs,today:()=>todayWho,side,me:()=>me,couple:()=>cp,partner:()=>partner};})();
 window.CLOUD=CLOUD;
 
@@ -1455,6 +1460,7 @@ window.GEO=GEO;
    В демо-режиме (без сервера) всё хранится в IndexedDB этого телефона.
    ===================================================================== */
 const MEDIA=(()=>{
+{const v=document.getElementById('viewer');if(v&&v.parentElement!==document.body)document.body.appendChild(v)}   // просмотр — поверх всего, включая шиты
 function idb(){return new Promise((res,rej)=>{const r=indexedDB.open('sofluv-media',1);r.onupgradeneeded=()=>r.result.createObjectStore('m');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
 async function put(k,v){const d=await idb();return new Promise(res=>{const t=d.transaction('m','readwrite');t.objectStore('m').put(v,k);t.oncomplete=res})}
 async function get(k){const d=await idb();return new Promise(res=>{const r=d.transaction('m').objectStore('m').get(k);r.onsuccess=()=>res(r.result)})}
@@ -1511,7 +1517,13 @@ async function view(item){const v=$('#viewer');let url='';
  let blob=null;try{blob=await blobOf(item)}catch(e){toast(e&&e.message||'Не удалось открыть фото');close();if(window.CLOUD)CLOUD.reportErr('photo-open',e);return}
  if(!blob){toast('Не удалось открыть фото');close();return}
  url=URL.createObjectURL(blob);const img=v.querySelector('img');if(!img)return;img.onload=()=>img.classList.add('in');img.src=url}
-return{recStart,recStop,recCancel,stop,unlock,recording,photo,send,list,play,view,blobOf};})();
+/* показать картинку крупно: src — ссылка/data URL или обещание Blob; пока грузится — размытое превью */
+async function showImage(src,thumb){const v=$('#viewer');let url='';
+ v.innerHTML=`<div class="vb" style="background-image:url(${thumb||''})"></div><img alt=""><button class="vx" aria-label="Закрыть">${ic('x')}</button>`;v.classList.add('on');
+ const close=()=>{v.classList.remove('on');setTimeout(()=>{v.innerHTML='';if(url)URL.revokeObjectURL(url)},400)};v.onclick=close;
+ let s2=thumb||'';try{const r=await src;if(r instanceof Blob){url=URL.createObjectURL(r);s2=url}else if(r)s2=r}catch(e){}
+ const img=v.querySelector('img');if(!img)return;img.onload=()=>img.classList.add('in');img.src=s2}
+return{showImage,recStart,recStop,recCancel,stop,unlock,recording,photo,send,list,play,view,blobOf};})();
 window.MEDIA=MEDIA;
 
 /* =====================================================================
@@ -2252,11 +2264,11 @@ function unread(){refreshFeed(true)}
 let chatEl=null;
 function chatOpen(){return !!(chatEl&&chatEl.classList.contains('on'))}
 function openChat(focusId,typing){if(!chatEl){chatEl=document.createElement('div');chatEl.id='chat';document.body.appendChild(chatEl)}
- chatEl.innerHTML=`<div class="chd"><button class="chx" id="chX">${ic('chevron-left')}</button>${av('her')}<div class="chn"><b>${esc(pn())}</b><small>${esc(pet())} носит ваши сообщения</small></div></div>
+ chatEl.innerHTML=`<div class="chd"><button class="chx" id="chX">${ic('chevron-left')}</button><button class="avv" id="chAv">${av('her')}</button><div class="chn"><b>${esc(pn())}</b><small>${esc(pet())} носит ваши сообщения</small></div></div>
   <div class="chl" id="chL"><div class="chsk">${SK(3,44)}</div></div>
   <div class="chi"><button class="chb" id="chPh">${ic('image-plus')}</button><div class="chf"><textarea id="chT" rows="1" maxlength="500" placeholder="Сообщение"></textarea></div><button class="chb go mic" id="chGo">${ic('mic')}</button></div>`;
  chatEl.classList.add('on');document.body.classList.add('chon');
- $('#chX').onclick=closeChat;$('#chPh').onclick=pickPhoto;
+ $('#chX').onclick=closeChat;$('#chAv').onclick=()=>viewAva('her');$('#chPh').onclick=pickPhoto;
  const ta=$('#chT'),go=$('#chGo');const sync=()=>{const has=!!ta.value.trim();go.classList.toggle('mic',!has);go.innerHTML=ic(has?'arrow-up':'mic');ta.style.height='auto';ta.style.height=Math.min(120,ta.scrollHeight)+'px'};
  ta.oninput=sync;ta.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendTxt()}};
  const sendTxt=async()=>{const v=ta.value.trim();if(!v)return;ta.value='';sync();const tmp={id:'t'+Date.now(),kind:'text',who:'me',ts:Date.now(),body:{t:v},pend:1};addMsg(tmp,true);
@@ -2292,7 +2304,8 @@ function lazyPhoto(it,img){const show=u=>{img.src=u;img.onload=()=>img.classList
 function chatAdd(row){if(!chatOpen())return false;SEC.dec(row.box).then(body=>{const it={id:row.id,kind:row.kind,row,ts:Date.parse(row.at),who:'her',body};if(row.kind==='answer')return;addMsg(it,true);if(row.kind==='text')CLOUD.openNote(row).catch(()=>{})});return true}
 
 /* ---------- шиты ---------- */
-function sheet(html){const s=$('#uSheet');s.querySelector('.pn').innerHTML=`<div class="grab"></div><button class="shx" aria-label="Закрыть">${ic('x')}</button>`+html;typo(s);s.classList.add('on');s.querySelector('.sc').onclick=closeSheet;s.querySelector('.shx').onclick=closeSheet;s.querySelector('.pn').scrollTop=0}
+function sheet(html){const s=$('#uSheet');s.querySelector('.pn').innerHTML=`<div class="grab"></div><button class="shx" aria-label="Закрыть">${ic('x')}</button>`+html;typo(s);s.classList.add('on');s.querySelector('.sc').onclick=closeSheet;s.querySelector('.shx').onclick=closeSheet;s.querySelector('.pn').scrollTop=0;
+ s.querySelectorAll('[data-ava]').forEach(b=>b.onclick=()=>viewAva(b.dataset.ava))}
 function closeSheet(){$('#uSheet').classList.remove('on');const a=document.activeElement;a&&a.blur&&a.blur();if(window.TAB==='us')setTimeout(render,250)}
 const H=(k,t,sub)=>`<div class="kk">${k}</div><div class="h2">${t}</div>${sub?`<div class="sub">${sub}</div>`:''}`;
 
@@ -2300,7 +2313,7 @@ const H=(k,t,sub)=>`<div class="kk">${k}</div><div class="h2">${t}</div>${sub?`<
 function openHerNow(){const mt=LDR.moodToday(),hn=LDR.herNow(),hc=CYC.her(),geo=GEO.view();const mo=mt.her&&LDR.MOODS.find(m=>m[0]===mt.her);
  const rows=[mo?['smile','Настроение',mo[1].replace('{a}',g()?'':'а')]:null,hc?['droplet','Цикл',CYC.PH[hc.ph].n+(hc.full?` · день ${hc.day}`:'')]:null,hn.time?['clock',`Время у ${Pg()}`,hn.time]:null,hn.wx?['cloud-sun','Погода',hn.wx]:null,geo.dist?['navigation','Между вами',geo.dist]:null].filter(Boolean);
  const tips=[mt.her?LDR.fill(LDR.CARE[mt.her]):'',hc?CYC.PH[hc.ph].him:''].filter(Boolean);
- sheet(`<div class="hn">${av('her','xl')}<div class="h2">${esc(pn())}</div></div>
+ sheet(`<div class="hn"><button class="avv" data-ava="her">${av('her','xl')}</button><div class="h2">${esc(pn())}</div></div>
   <div class="kv">${rows.length?rows.map(([i,k,v])=>`<div><span>${ic(i,'sm')}${k}</span><b>${esc(v)}</b></div>`).join(''):`<div class="c">${Pn()} ещё ничего не отметил${g()?'':'а'} сегодня</div>`}</div>
   ${tips.map(t=>`<div class="tip2 big">${ic('lightbulb','sm')}<span>${esc(t)}</span></div>`).join('')}
   <div class="row2"><button class="btn soft" id="hnHer">${ic('sparkles','sm')}Шпаргалка</button><button class="btn soft" id="hnMap">${ic('map-pin','sm')}Карта</button></div>`);
@@ -2373,7 +2386,7 @@ function openCycle(){const mine=g();const data=mine?null:CYC.herData();const i=m
 /* её шпаргалка: на бегу — у цветочного, в ювелирном */
 function openHer(){const c=D2.cards.her;const FS=fieldsFor('her');const gg=gOf('her');
  const qk=(QUICK[gg]||QUICK.f).filter(k=>c[k]&&FS.some(f=>f[0]===k));const rest=FS.filter(f=>!qk.includes(f[0])&&c[f[0]]);const miss=FS.filter(f=>!c[f[0]]);
- sheet(`<div class="hn">${av('her','xl')}<div class="h2">${esc(pn())}</div><div class="c">${g()?'его':'её'} шпаргалка · ${FS.length-miss.length} из ${FS.length}</div></div>
+ sheet(`<div class="hn"><button class="avv" data-ava="her">${av('her','xl')}</button><div class="h2">${esc(pn())}</div><div class="c">${g()?'его':'её'} шпаргалка · ${FS.length-miss.length} из ${FS.length}</div></div>
   ${qk.length?`<div class="qg">${qk.map(k=>{const f=F.find(x=>x[0]===k);return`<button class="qt" data-v="${esc(c[k])}"><span class="ql">${ic(FI[k],'sm')}${f[1]}</span><b>${esc(c[k])}</b></button>`}).join('')}</div>`:''}
   ${FG.map(([gk,gn])=>{const rows=rest.filter(f=>f[3]===gk);if(!rows.length)return'';return`<div class="kk sec2">${gk==='hard'?(g()?'когда ему плохо':'когда ей плохо'):gn.toLowerCase()}</div><div class="kv">${rows.map(f=>`<div><span>${ic(FI[f[0]],'sm')}${f[1]}</span><b>${esc(c[f[0]])}</b></div>`).join('')}</div>`}).join('')}
   <div class="kk sec2">идея</div><div class="chips">${['Свидание','Подарок без повода','Вечер дома'].map(x=>`<button>${x}</button>`).join('')}</div><div class="ans" id="uAns"></div>`);
@@ -2386,8 +2399,38 @@ function openMe(){const c=D2.cards.me;const FS=fieldsFor('me');
   <div class="lst">${FG.map(([gk,gn])=>{const rows=FS.filter(f=>f[3]===gk);const n=rows.filter(f=>c[f[0]]).length;return`<button data-g="${gk}"><i>${ic(GI[gk],'sm')}</i><span>${gn}</span><em>${n?`${n}/${rows.length}`:'пусто'}</em>${ic('chevron-right','sm')}</button>`}).join('')}</div>`);
  $$('#uSheet .lst button').forEach(b=>b.onclick=()=>openCard('me',b.dataset.g));
  $('#avUp').onclick=()=>{const inp=$('#upAva');inp.onchange=async()=>{const f=inp.files[0];inp.value='';if(!f)return;
-  let url;try{url=await square(f,192)}catch(e){toast('Это фото не открывается — попробуй другое');CLOUD.reportErr('ava',e);return}
-  c.ava=url;sv();openMe();try{await CLOUD.saveCard(c);toast('Фото обновлено')}catch(e){toast('Фото не сохранилось — проверь интернет');CLOUD.reportErr('ava-save',e)}};inp.click()}}
+  let img;try{img=await loadImg(f)}catch(e){toast('Это фото не открывается — попробуй другое');CLOUD.reportErr('ava',e);return}
+  cropAva(img,async out=>{c.ava=out.thumb;sv();openMe();toast('Сохраняем фото…');
+   try{const path=await CLOUD.uploadAva(out.blob,c.avaFile);if(path)c.avaFile=path;else c.avaBig=out.big;sv();await CLOUD.saveCard(c);toast('Фото обновлено')}
+   catch(e){toast('Фото не сохранилось — проверь интернет');CLOUD.reportErr('ava-save',e)}})};inp.click()}
+ if(c.ava){const v=document.createElement('button');v.className='btn ghost';v.textContent='Посмотреть фото';v.onclick=()=>viewAva('me');$('#uSheet .hn').appendChild(v)}}
+/* фото → картинка (HEIC с iPhone тоже), не больше 2048 px */
+async function loadImg(f){let bmp;try{bmp=await createImageBitmap(f)}catch(e){bmp=await new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error('img'));im.src=URL.createObjectURL(f)})}
+ const k=Math.min(1,2048/Math.max(bmp.width,bmp.height));const cv=document.createElement('canvas');cv.width=Math.round(bmp.width*k);cv.height=Math.round(bmp.height*k);cv.getContext('2d').drawImage(bmp,0,0,cv.width,cv.height);return cv}
+/* кадрирование: круг, палец двигает, щипок и ползунок — масштаб. Выход: 512 px + превью 256 px */
+function cropAva(cv,done){const W=cv.width,H=cv.height;
+ sheet(`<div class="kk">фото профиля</div><div class="crop" id="cr"><img id="crI" alt="" draggable="false"><i class="crm"></i></div>
+  <input type="range" class="crz" id="crZ" min="1" max="4" step="0.01" value="1">
+  <div class="row2"><button class="btn ghost" id="crNo">Отмена</button><button class="btn dark" id="crOk">Готово</button></div>`);
+ const box=$('#cr'),im=$('#crI'),z=$('#crZ');im.src=cv.toDataURL('image/jpeg',.9);
+ const B=()=>box.clientWidth;let k=1,tx=0,ty=0;
+ const base=()=>B()/Math.min(W,H);
+ const clamp=()=>{const sw=W*base()*k,sh=H*base()*k,b=B();tx=Math.max(-(sw-b)/2,Math.min((sw-b)/2,tx));ty=Math.max(-(sh-b)/2,Math.min((sh-b)/2,ty))};
+ const draw=()=>{clamp();im.style.width=W*base()*k+'px';im.style.transform=`translate(calc(-50% + ${tx}px),calc(-50% + ${ty}px))`;z.value=k};
+ const P=new Map();let st=null;
+ box.onpointerdown=e=>{box.setPointerCapture(e.pointerId);P.set(e.pointerId,{x:e.clientX,y:e.clientY});const ps=[...P.values()];st={k,tx,ty,x:ps[0].x,y:ps[0].y,d:ps.length>1?Math.hypot(ps[0].x-ps[1].x,ps[0].y-ps[1].y):0}};
+ box.onpointermove=e=>{if(!P.has(e.pointerId)||!st)return;P.set(e.pointerId,{x:e.clientX,y:e.clientY});const ps=[...P.values()];
+  if(ps.length>1&&st.d){k=Math.max(1,Math.min(4,st.k*Math.hypot(ps[0].x-ps[1].x,ps[0].y-ps[1].y)/st.d))}else{tx=st.tx+ps[0].x-st.x;ty=st.ty+ps[0].y-st.y}draw()};
+ const up=e=>{P.delete(e.pointerId);const ps=[...P.values()];st=ps.length?{k,tx,ty,x:ps[0].x,y:ps[0].y,d:0}:null};box.onpointerup=up;box.onpointercancel=up;
+ z.oninput=()=>{k=+z.value;draw()};requestAnimationFrame(draw);
+ $('#crNo').onclick=openMe;
+ $('#crOk').onclick=async()=>{const b=B(),S=512/b,sw=W*base()*k,sh=H*base()*k;const o=document.createElement('canvas');o.width=o.height=512;const g2=o.getContext('2d');
+  g2.drawImage(cv,(b/2+tx-sw/2)*S,(b/2+ty-sh/2)*S,sw*S,sh*S);
+  const t=document.createElement('canvas');t.width=t.height=256;t.getContext('2d').drawImage(o,0,0,256,256);
+  const blob=await new Promise(r=>o.toBlob(r,'image/jpeg',.86));done({blob,big:o.toDataURL('image/jpeg',.8),thumb:t.toDataURL('image/jpeg',.82)})}}
+/* посмотреть фото профиля крупно */
+function viewAva(w){const c=D2.cards[w]||{};if(!c.ava){if(w==='her')toast(`${pn()} ещё не поставил${g()?'':'а'} фото`);return}
+ MEDIA.showImage(c.avaFile?CLOUD.fileBlob(c.avaFile):(c.avaBig||c.ava),c.ava)}
 async function square(f,n){let img;try{img=await createImageBitmap(f)}catch(e){img=await new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error('img'));im.src=URL.createObjectURL(f)})}
  const w=img.width,h=img.height;const k=document.createElement('canvas');k.width=k.height=n;const s=n/Math.min(w,h);
  k.getContext('2d').drawImage(img,(n-w*s)/2,(n-h*s)/2,w*s,h*s);return k.toDataURL('image/jpeg',.8)}
@@ -2478,14 +2521,15 @@ function drawMap(box,v){const pts=[v.meP&&{p:v.meP,w:'me'},v.herP&&{p:v.herP,w:'
  const W=box.clientWidth||340,Hh=box.clientHeight||300;
  if(!MAPV){const xs=pts.map(o=>MX(o.p.lng)),ys=pts.map(o=>MY(o.p.lat));let z=14;
   if(pts.length>1){const dx=Math.max(...xs)-Math.min(...xs),dy=Math.max(...ys)-Math.min(...ys);z=Math.floor(Math.log2(Math.min((W-90)/(256*Math.max(dx,1e-9)),(Hh-90)/(256*Math.max(dy,1e-9)))))}
-  MAPV={cx:(Math.min(...xs)+Math.max(...xs))/2,cy:(Math.min(...ys)+Math.max(...ys))/2,z:Math.max(1,Math.min(18,z))}}
+  MAPV={cx:(Math.min(...xs)+Math.max(...xs))/2,cy:(Math.min(...ys)+Math.max(...ys))/2,z:Math.max(1,Math.min(17,z))}}
  box.innerHTML=`<div class="mt"></div><div class="mctl"><button data-z="1">${ic('plus')}</button><button data-z="-1">${ic('minus')}</button></div>
   <div class="mgo">${v.herP?`<button data-go="her">${av('her')}<span>${esc(pn())}</span></button>`:''}${v.meP?`<button data-go="me">${av('me')}<span>Я</span></button>`:''}</div><span class="attr">© OpenStreetMap</span>`;
  const L=box.querySelector('.mt');
- const paint=()=>{const {z}=MAPV;const N=Math.pow(2,z),x0=MAPV.cx*N*256-W/2,y0=MAPV.cy*N*256-Hh/2;let h='';
-  for(let tx=Math.floor(x0/256);tx<=Math.floor((x0+W)/256);tx++)for(let ty=Math.floor(y0/256);ty<=Math.floor((y0+Hh)/256);ty++){if(ty<0||ty>=N)continue;const wx=((tx%N)+N)%N;
-   h+=`<img src="https://tile.openstreetmap.org/${z}/${wx}/${ty}.png" style="left:${tx*256-x0}px;top:${ty*256-y0}px" alt="" draggable="false">`}
-  h+=pts.map(o=>`<span class="pin ${o.w}" style="left:${MX(o.p.lng)*N*256-x0}px;top:${MY(o.p.lat)*N*256-y0}px">${av(o.w)}</span>`).join('');L.innerHTML=h;L.style.transform='';L.querySelectorAll('img').forEach(i=>i.onerror=()=>{i.style.visibility='hidden'})};
+ const paint=()=>{const {z}=MAPV;const hd=(window.devicePixelRatio||1)>=1.5&&z<19;const tz=hd?z+1:z,T=hd?128:256;   // чёткость на ретине
+  const N=Math.pow(2,tz),x0=MAPV.cx*N*T-W/2,y0=MAPV.cy*N*T-Hh/2;let h='';
+  for(let tx=Math.floor(x0/T);tx<=Math.floor((x0+W)/T);tx++)for(let ty=Math.floor(y0/T);ty<=Math.floor((y0+Hh)/T);ty++){if(ty<0||ty>=N)continue;const wx=((tx%N)+N)%N;
+   h+=`<img src="https://tile.openstreetmap.org/${tz}/${wx}/${ty}.png" style="left:${tx*T-x0}px;top:${ty*T-y0}px;width:${T}px;height:${T}px" alt="" draggable="false">`}
+  h+=pts.map(o=>`<span class="pin ${o.w}" style="left:${MX(o.p.lng)*N*T-x0}px;top:${MY(o.p.lat)*N*T-y0}px">${av(o.w)}<em>${o.w==='me'?'Я':esc(pn())}</em></span>`).join('');L.innerHTML=h;L.style.transform='';L.querySelectorAll('img').forEach(i=>i.onerror=()=>{i.style.visibility='hidden'})};
  const zoomAt=(dz,fx,fy)=>{const nz=Math.max(1,Math.min(18,MAPV.z+dz));if(nz===MAPV.z)return;const N=Math.pow(2,MAPV.z)*256;
   // точка под пальцем остаётся на месте
   const wx=MAPV.cx+(fx-W/2)/N,wy=MAPV.cy+(fy-Hh/2)/N;const k=Math.pow(2,nz-MAPV.z);MAPV.cx=wx-(wx-MAPV.cx)/k;MAPV.cy=wy-(wy-MAPV.cy)/k;MAPV.z=nz;paint()};

@@ -4,6 +4,7 @@
    В демо-режиме (без сервера) всё хранится в IndexedDB этого телефона.
    ===================================================================== */
 const MEDIA=(()=>{
+{const v=document.getElementById('viewer');if(v&&v.parentElement!==document.body)document.body.appendChild(v)}   // просмотр — поверх всего, включая шиты
 function idb(){return new Promise((res,rej)=>{const r=indexedDB.open('sofluv-media',1);r.onupgradeneeded=()=>r.result.createObjectStore('m');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
 async function put(k,v){const d=await idb();return new Promise(res=>{const t=d.transaction('m','readwrite');t.objectStore('m').put(v,k);t.oncomplete=res})}
 async function get(k){const d=await idb();return new Promise(res=>{const r=d.transaction('m').objectStore('m').get(k);r.onsuccess=()=>res(r.result)})}
@@ -60,5 +61,11 @@ async function view(item){const v=$('#viewer');let url='';
  let blob=null;try{blob=await blobOf(item)}catch(e){toast(e&&e.message||'Не удалось открыть фото');close();if(window.CLOUD)CLOUD.reportErr('photo-open',e);return}
  if(!blob){toast('Не удалось открыть фото');close();return}
  url=URL.createObjectURL(blob);const img=v.querySelector('img');if(!img)return;img.onload=()=>img.classList.add('in');img.src=url}
-return{recStart,recStop,recCancel,stop,unlock,recording,photo,send,list,play,view,blobOf};})();
+/* показать картинку крупно: src — ссылка/data URL или обещание Blob; пока грузится — размытое превью */
+async function showImage(src,thumb){const v=$('#viewer');let url='';
+ v.innerHTML=`<div class="vb" style="background-image:url(${thumb||''})"></div><img alt=""><button class="vx" aria-label="Закрыть">${ic('x')}</button>`;v.classList.add('on');
+ const close=()=>{v.classList.remove('on');setTimeout(()=>{v.innerHTML='';if(url)URL.revokeObjectURL(url)},400)};v.onclick=close;
+ let s2=thumb||'';try{const r=await src;if(r instanceof Blob){url=URL.createObjectURL(r);s2=url}else if(r)s2=r}catch(e){}
+ const img=v.querySelector('img');if(!img)return;img.onload=()=>img.classList.add('in');img.src=s2}
+return{showImage,recStart,recStop,recCancel,stop,unlock,recording,photo,send,list,play,view,blobOf};})();
 window.MEDIA=MEDIA;
