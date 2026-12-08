@@ -1,6 +1,6 @@
 /* SofLuv · service worker: офлайн-оболочка + web push от малыша.
    Кэшируются только файлы приложения. Данные пары (Supabase) никогда не кэшируются. */
-const V='sofluv-v13';
+const V='sofluv-v14';
 const SHELL=['./','index.html','css/app.css','js/app.js','config.js','vendor/supabase.js','vendor/qrcode.js','manifest.webmanifest','icons/icon-192.png',
  'fonts/inter-tight-cyrillic-wght-normal.woff2','fonts/inter-tight-latin-wght-normal.woff2','fonts/inter-cyrillic-wght-normal.woff2','fonts/inter-latin-wght-normal.woff2'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
@@ -14,5 +14,7 @@ function bump(){return new Promise(res=>{try{const r=indexedDB.open('sofluv-sw',
 self.addEventListener('push',e=>{let d={};try{d=e.data.json()}catch(_){d={title:'SofLuv',body:e.data&&e.data.text()}}
  e.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(cs=>{const vis=cs.some(c=>c.visibilityState==='visible');
   return Promise.all([pname(),vis||d.tag==='test'?0:bump()]).then(([n,k])=>{if(k&&self.navigator.setAppBadge)self.navigator.setAppBadge(k).catch(()=>{});
-   const b=(d.body||'').replace(/\{p\}/g,n||d.pf||'Она');return self.registration.showNotification(d.title||'SofLuv',{body:b,icon:'icons/icon-192.png',badge:'icons/icon-192.png',tag:/^note/.test(d.tag||'')?'note'+Date.now():(d.tag||'sofluv'),renotify:true,data:{url:d.url||'./'}})})}))});
-self.addEventListener('notificationclick',e=>{e.notification.close();e.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(cs=>{for(const c of cs){if('focus' in c)return c.focus()}return self.clients.openWindow(e.notification.data.url||'./')}))});
+   const b=(d.body||'').replace(/\{p\}/g,n||d.pf||'Она');return self.registration.showNotification(d.title||'SofLuv',{body:b,icon:'icons/icon-192.png',badge:'icons/icon-192.png',tag:/^note/.test(d.tag||'')?'note'+Date.now():(d.tag||'sofluv'),renotify:true,data:{url:d.url||(/^note/.test(d.tag||'')?'./#chat':'./')}})})}))});
+/* тап по уведомлению о сообщении — сразу в чат */
+self.addEventListener('notificationclick',e=>{e.notification.close();const u=(e.notification.data&&e.notification.data.url)||'./';const chat=/#chat/.test(u);
+ e.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(cs=>{for(const c of cs){if('focus' in c){if(chat)c.postMessage({go:'chat'});return c.focus()}}return self.clients.openWindow(u)}))});
