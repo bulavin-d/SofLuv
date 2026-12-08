@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ru"><head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.open-meteo.com; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#F6F5F9">
+<title>SofLuv</title>
+
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="stylesheet" href="css/app.css">
+</head><body>
+<canvas id="gl"></canvas>
+<canvas id="ch" style="position:fixed;inset:0;width:100%;height:100%;pointer-events:none;display:block"></canvas>
+<div id="boot">собираем <b>что-то живое</b>…</div>
+
+<!-- онбординг -->
+<section class="step" id="stHello">
+ <div class="top"><div class="brand">SofLuv</div><div class="h1">Один малыш<br>на двоих</div>
+ <div class="sub">Растите его вместе. Он передаёт записки, голосовые и фото — и не даёт забыть друг о друге.</div></div>
+ <div class="sheet">
+  <label class="field"><span class="lbl">Имя</span><input id="inName" maxlength="20" autocomplete="given-name" placeholder="Как тебя зовут"></label>
+  <label class="field" id="emailF"><span class="lbl">Почта</span><input id="inEmail" type="email" inputmode="email" autocomplete="email" maxlength="80" placeholder="name@mail.com"></label>
+  <button class="btn dark" id="helloGo" disabled>Дальше</button>
+  <div class="fine" id="helloFine"><svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg><span>Записки, фото и место шифруются на телефоне. Их не видит никто, кроме вас двоих.</span></div>
+ </div>
+</section>
+
+<section class="step" id="stCode">
+ <div class="top"><div class="kick"><b>01</b> вход</div><div class="h2">Код из письма</div>
+ <div class="sub" id="codeS">Отправили 6 цифр на почту. Письмо может прийти в «Спам».</div></div>
+ <div class="sheet">
+  <label class="field"><span class="lbl">Код</span><input id="inOtp" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="••••••" style="letter-spacing:.4em;font-size:22px"></label>
+  <button class="btn dark" id="otpGo" disabled>Войти</button>
+  <button class="btn ghost" id="otpAgain">Отправить ещё раз</button>
+ </div>
+</section>
+
+<section class="step" id="stGender">
+ <div class="top"><div class="kick"><b>02</b> ты</div><div class="h2">Кто ты<br>в этой паре?</div>
+ <div class="sub">От этого зависят вопросы.<br>Малыш собирается из вас обоих.</div></div>
+ <button class="gpick" id="gM"><b>Парень</b></button>
+ <button class="gpick" id="gF"><b>Девушка</b></button>
+</section>
+
+<section class="step" id="stTest">
+ <div class="top"><div class="kick"><b id="tnum">03</b> <span id="tcount">вопрос 1 из 5</span></div><div class="tprog" id="tprog"></div><div id="tq"></div></div>
+ <div id="words"></div>
+ <div id="thint">нажми на то, что ближе</div>
+</section>
+
+<section class="step" id="stEgg">
+ <div class="top"><div class="kick"><b>04</b> яйцо</div><div class="h2" id="eggT">Согрей его</div>
+ <div class="sub" id="eggS">Оно вылупится, когда вы оба погреете его в один день.</div></div>
+ <div id="eggNote">каждый греет у себя, в любое время — главное, в один день</div>
+ <button id="eggDemo" class="btn soft hide">Демо: <span id="eggDemoN">она</span> греет со своего телефона</button>
+ <div id="eggPanel" class="glass">
+  <div class="ep"><div class="ring" id="ringMe"></div><div><b>Ты</b><span id="epMe">держи палец на яйце</span></div></div>
+  <div class="ep"><div class="ring her" id="ringHer"></div><div><b id="epHerN">Она</b><span id="epHer">ещё не грела</span></div></div>
+ </div>
+</section>
+
+<section class="step" id="stName">
+ <div class="sheet" style="gap:12px">
+  <div><div class="kick" style="margin-bottom:8px"><b>05</b> имя</div><div class="h2" id="nmH">Как назовём?</div><div class="sub" id="nmS" style="margin-top:8px"></div></div>
+  <button class="opt hide" id="nmHer"><b id="nmHerN"></b><span id="nmHerS"></span></button>
+  <label class="field"><span class="lbl">Твой вариант</span><input id="inPet" maxlength="14" autocomplete="off" placeholder="Имя"></label>
+  <div class="sugg" id="sugg"></div>
+  <button class="btn dark" id="nameGo" disabled>Предложить</button>
+ </div>
+</section>
+
+<!-- главный экран -->
+<div id="app">
+ <div class="bar">
+  <div class="hd"><div class="pn" id="petN">Малыш</div><div class="ps" id="roomS"></div><div class="ps2" id="herS"></div></div>
+  <button class="fire" id="fire"><svg viewBox="0 0 24 24"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg><b id="fireN">0</b><small id="fireT"></small></button>
+ </div>
+ <div class="bub" id="bub"></div>
+ <div id="tour"><div class="hole"></div><div class="tc"><div class="n"></div><b></b><p></p><div class="tb"><button class="sk">Пропустить</button><button class="go">Дальше</button></div></div></div>
+ <div id="viewer"></div>
+ <div id="push"><i></i><div><b id="pushT">Капля</b><span id="pushB"></span></div><small>сейчас</small></div>
+ <div id="toast"><i></i><span></span></div>
+ <div class="dock" id="dock">
+  <button class="act pri" id="aFeed"><i class="ci"><svg viewBox="0 0 24 24"><path d="M12 3.5c3 3.6 5.5 7 5.5 10a5.5 5.5 0 0 1-11 0c0-3 2.5-6.4 5.5-10z"/></svg></i><span>Покормить</span></button>
+  <button class="act" id="aWash"><i class="ci"><svg viewBox="0 0 24 24"><circle cx="9" cy="14" r="4.5"/><circle cx="16.5" cy="8.5" r="3"/><circle cx="17.5" cy="16.5" r="1.6"/></svg></i><span>Помыть</span></button>
+  <button class="act" id="aSleep"><i class="ci"><svg viewBox="0 0 24 24"><path d="M19.5 14.6A7.8 7.8 0 0 1 9.4 4.5a7.8 7.8 0 1 0 10.1 10.1z"/></svg></i><span id="sleepT">Уложить</span></button>
+  <button class="act" id="aGo"><i class="ci"><svg viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6"/></svg></i><span id="goT">В гости</span></button>
+ </div>
+
+
+ <div id="sheet"><div class="seg" id="seg"></div><div class="tiles" id="tiles"></div><div id="buy"></div></div>
+ <svg width="0" height="0" style="position:absolute"><filter id="gn"><feTurbulence type="fractalNoise" baseFrequency="1.3" result="n"/><feColorMatrix in="n" type="saturate" values="0" result="g"/><feComposite in="g" in2="SourceGraphic" operator="in" result="m"/><feBlend in="SourceGraphic" in2="m" mode="overlay"/></filter><filter id="fz"><feTurbulence baseFrequency=".9" numOctaves="1" seed="3"/><feDisplacementMap in="SourceGraphic" scale="4"/></filter></svg>
+ <nav class="nav" id="nav"><i id="lens"></i>
+  <button data-t="home" class="on"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7"/><circle cx="9.5" cy="12" r="1" fill="currentColor"/><circle cx="14.5" cy="12" r="1" fill="currentColor"/></svg><span class="lb">Малыш</span></button>
+  <button data-t="look"><svg viewBox="0 0 24 24"><path d="M9 4.5c.6 1.6 1.7 2.4 3 2.4s2.4-.8 3-2.4l4.5 2.2-1.6 4.2-2-.8V20H8.1v-9.9l-2 .8-1.6-4.2z"/></svg><span class="lb">Гардероб</span></button>
+  <button data-t="room"><svg viewBox="0 0 24 24"><path d="M6.5 18.5h11a3.6 3.6 0 0 0 .4-7.2 5.6 5.6 0 0 0-10.8-1.4A4.3 4.3 0 0 0 6.5 18.5z"/></svg><span class="lb">Небо</span></button>
+  <button data-t="us"><svg viewBox="0 0 24 24"><circle cx="9" cy="12" r="5.2"/><circle cx="15" cy="12" r="5.2"/></svg><span class="lb">Мы</span></button>
+ </nav>
+</div>
+
+<section id="us"></section>
+<div id="uSheet"><div class="sc"></div><div class="pn"></div></div>
+<div id="story"></div>
+<input type="file" id="upPh" accept="image/*" hidden>
+<input type="file" id="upMom" accept="image/*" hidden>
+
+<script src="config.js"></script>
+<script src="vendor/supabase.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script src="js/app.js"></script>
+</body></html>
