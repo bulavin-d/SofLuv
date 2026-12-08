@@ -22,6 +22,15 @@ async function verify(email,code){email=(email||'').trim().toLowerCase();code=(c
  let r=await sb.auth.verifyOtp({email,token:code,type:'email'});if(r.error&&!/rate|many/i.test(r.error.message))r=await sb.auth.verifyOtp({email,token:code,type:'signup'});
  const {data,error}=r;if(error)throw error;me=data.user;
  await sb.from('profiles').upsert({id:me.id},{onConflict:'id',ignoreDuplicates:true});return me}
+/* половинка ушла: новый секрет (старые ссылки и записки ей больше не откроются), её данные стираем с телефона */
+function partnerLeft(row){S.pair.pid=null;S.pair.ans=null;S.pair.pname='';S.pair.pg='';partner=null;if(window.US)US.setCard('her',{});
+ SEC.setup(SEC.newSecret(),row.id).catch(()=>{});save();if(OB.stage==='home')toast('Половинка вышла из пары. Малыш остался с тобой')}
+/* разорвать пару самому: малыш остаётся у половинки, ты начинаешь с нового яйца */
+function resetLocal(){S.pair={code:'',linked:false,since:S.pair.since};S.pet={name:'',born:0};S.egg={me:0,her:0};S.ans={};S.tour=S.tour;if(window.US)US.reset();save()}
+async function leaveCouple(){const {error}=await sb.rpc('leave_couple');if(error)throw error;await SEC.forget();cp=null;if(ch){sb.removeChannel(ch);ch=null}resetLocal();await ensureCouple()}
+/* половинка разорвала пару — малыш исчез у обоих, начинаем с нуля */
+let goneBusy=0;async function coupleGone(){if(goneBusy)return;goneBusy=1;if(ch){sb.removeChannel(ch);ch=null}cp=null;await SEC.forget();resetLocal();
+ try{await ensureCouple()}catch(e){}goneBusy=0;if(typeof setStage==='function'&&OB.stage!=='hello'&&OB.stage!=='code'){if(window.TAB&&TAB!=='home')tab('home');setStage(nextStage())}toast('Пара разорвана. Начнём заново')}
 async function signOut(){try{await sb.auth.signOut()}catch(e){}await SEC.forget();me=null;cp=null}
 /* ---------- пара ---------- */
 function inviteLink(code,secret){return location.origin+location.pathname+'#j='+code+'.'+secret}
@@ -32,7 +41,9 @@ async function createPair(since){const code=SEC.code(8),secret=SEC.newSecret();
 async function joinPair(inv){const {data:cid,error}=await sb.rpc('join_couple',{p_code:inv.code});if(error)throw error;if(!cid)throw new Error('Код не подошёл или пара уже полная');
  await SEC.setup(inv.secret,cid);await loadCouple();return cid}
 async function loadCouple(){const {data,error}=await sb.from('couples').select('*').or(`a.eq.${me.id},b.eq.${me.id}`).order('created_at',{ascending:false}).limit(1);
- if(error)throw error;cp=data&&data[0]||null;if(cp){await SEC.load();apply(cp);await loadPartner();await loadToday();subscribe()}return cp}
+ if(error)throw error;cp=data&&data[0]||null;if(!cp&&S.pair&&S.pair.pid){S.pair.pid=null;await SEC.forget();resetLocal()}if(cp){await SEC.load();
+  // пара есть, а ключа на телефоне нет и половинки ещё нет — спокойно заводим новый секрет (шифровать пока было нечего)
+  if(!(await SEC.secret())&&!cp.b){try{await SEC.setup(SEC.newSecret(),cp.id)}catch(e){}}apply(cp);await loadPartner();await loadToday();subscribe()}return cp}
 /* ---------- применяем строку пары к локальному состоянию ---------- */
 function apply(row){if(!row)return;cp=row;
  const lifeT=Date.parse(row.life_at);S.life=Object.assign({},row.life,{t:lifeT});if(window.LIFE){Object.assign(LIFE.L,S.life);LIFE.tick()}
@@ -43,10 +54,11 @@ function apply(row){if(!row)return;cp=row;
  S.wd={own,log:((row.wardrobe||{}).log||[]).map(l=>({c:l.c,k:l.k,n:(LK0(l.c)||{})[l.k]?LK0(l.c)[l.k].n:l.k,who:l.who===me.id?'me':'her',ts:Date.parse(l.ts)}))};
  if(row.pet){const pp=row.pet,mid=me.id,oid=pid(),g=(o,k)=>k?(o||{})[k]:undefined;const prevHer=S.pet&&S.pet.prop&&S.pet.prop.her;
   S.pet=Object.assign({},S.pet,{name:pp.name||'',born:pp.born||S.pet.born||0,final:!!pp.final,by:pp.by||null,prop:{me:g(pp.prop,mid),her:g(pp.prop,oid)},vote:{me:g(pp.vote,mid),her:g(pp.vote,oid)}});
-  const nh=S.pet.prop.her;if(nh&&nh!==prevHer&&!S.pet.final&&OB.stage==='home'&&window.NAME){toast(`${S.pair.pname||'Половинка'} предлагает имя «${nh}»`,'#B89BFF');setTimeout(()=>{if(NAME.state()==='choose')NAME.openChoose()},1500)}
+  const nh=S.pet.prop.her;if(nh&&nh!==prevHer&&!S.pet.final&&OB.stage==='home'&&window.NAME){toast(`${S.pair.pname||'Половинка'} предлагает имя «${nh}»`,'#B89BFF');setTimeout(()=>{if(NAME.state()==='choose'&&!(window.TOUR&&TOUR.active()))NAME.openChoose()},1500)}
   if(window.NAME)setTimeout(()=>NAME.finalized(),0)}
  if(row.look&&row.look.mat){Object.assign(S.look,row.look)}
  if(row.since)S.pair.since=row.since;S.pair.linked=!!row.b;S.pair.code=row.code;
+ if(row.b)S.pair.pid=row.a===me.id?row.b:row.a;else if(S.pair.pid)partnerLeft(row);
  save();if(typeof updHud==='function'&&OB.stage==='home')updHud();if(window.TAB==='us'&&window.US)US.render()}
 async function loadPartner(){const id=pid();if(!id){partner=null;return}
  const {data}=await sb.from('profiles').select('*').eq('id',id).single();partner=data||null;
@@ -108,6 +120,7 @@ async function saveGeo(box){if(!ready())return;await saveProfile({geo:await SEC.
 function subscribe(){if(ch)sb.removeChannel(ch);
  ch=sb.channel('c-'+cp.id)
   .on('postgres_changes',{event:'UPDATE',schema:'public',table:'couples',filter:`id=eq.${cp.id}`},p=>apply(p.new))
+  .on('postgres_changes',{event:'DELETE',schema:'public',table:'couples'},p=>{if(cp&&p.old&&p.old.id===cp.id)coupleGone()})
   .on('postgres_changes',{event:'INSERT',schema:'public',table:'events',filter:`couple=eq.${cp.id}`},p=>{const e=p.new;if(e.who===me.id)return;todayWho.her=true;if(window.LIFE)LIFE.partnerDid(e.kind)})
   .on('postgres_changes',{event:'INSERT',schema:'public',table:'notes',filter:`couple=eq.${cp.id}`},async p=>{if(p.new.who===me.id||!window.LIFE)return;if(p.new.kind==='answer'){const b=await SEC.dec(p.new.box);if(window.LDR&&LDR.incoming(b)){LIFE.incomingLdr(b);if(window.TAB==='us')US.render();return}}LIFE.incoming(p.new)})
   .on('postgres_changes',{event:'UPDATE',schema:'public',table:'profiles',filter:`id=eq.${pid()}`},()=>loadPartner())
@@ -121,9 +134,10 @@ async function enablePush(){if(!ready()||!CFG.vapidPublicKey)throw new Error('П
  const j=sub.toJSON();await sb.from('push_subs').upsert({user_id:me.id,endpoint:j.endpoint,p256dh:j.keys.p256dh,auth:j.keys.auth},{onConflict:'endpoint'});return true}
 async function savePushPrefs(){if(ready())await saveProfile({push_prefs:S.push})}
 /* ---------- старт ---------- */
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&cp&&me)sb.from('couples').select('id').eq('id',cp.id).then(({data})=>{if(data&&!data.length)coupleGone()})});
 async function boot(){if(!on)return false;await session();if(!me)return false;await SEC.load();try{await ensureCouple();if(S.me&&S.me.name)saveName(S.me.name).catch(()=>{});await streakCheck();await syncLdr();saveBasics();if(window.CYC)CYC.share()}catch(e){console.warn(e)}return true}
 /* записки-ответы за последние 2 суток → настроение, вопрос дня, мир */
 async function syncLdr(){if(!ready()||!window.LDR)return;const {data}=await sb.from('notes').select('*').eq('couple',cp.id).eq('kind','answer').neq('who',me.id).gte('at',new Date(Date.now()-40*864e5).toISOString()).order('at').limit(300);for(const n of data||[])LDR.incoming(await SEC.dec(n.box))}
-return{on,boot,ready,session,sendCode,verify,signOut,createPair,joinPair,ensureCouple,namePet,setSince,pendingInvite,parseInvite,inviteLink,loadCouple,care,buy,setPet,lookChanged,warmEgg,streakRestore,
+return{on,boot,ready,session,sendCode,verify,signOut,createPair,joinPair,ensureCouple,leaveCouple,namePet,setSince,pendingInvite,parseInvite,inviteLink,loadCouple,care,buy,setPet,lookChanged,warmEgg,streakRestore,
  saveCard,saveName,saveBasics,saveWx,setMeet,syncLdr,sendNote,openNote,listNotes,saveGeo,enablePush,savePushPrefs,today:()=>todayWho,side,me:()=>me,couple:()=>cp,partner:()=>partner};})();
 window.CLOUD=CLOUD;

@@ -320,17 +320,27 @@ end $$;
 
 create or replace function public.warm_egg(p_amount real) returns public.couples
 language plpgsql security definer set search_path = public as $$
-declare c couples; side text; today date;
+declare c couples; side text;
 begin
   select * into c from couples where id = my_couple() for update;
-  today := (now() at time zone c.tz)::date;
+  if c.id is null then raise exception 'no couple'; end if;
   side := case when c.a = auth.uid() then 'a' else 'b' end;
-  if (c.egg->>'day') is distinct from today::text then c.egg := jsonb_build_object('day', today::text, 'a', 0, 'b', 0, 'hatched', coalesce((c.egg->>'hatched')::boolean,false)); end if;
-  c.egg := jsonb_set(c.egg, array[side], to_jsonb(least(1, greatest((c.egg->>side)::real, p_amount))));
-  -- вдвоём — греют оба в один день; пока второго нет — хватает одного тепла
-  if (c.egg->>'a')::real >= 1 and ((c.egg->>'b')::real >= 1 or c.b is null) then c.egg := jsonb_set(c.egg, '{hatched}', 'true'); end if;
+  -- тепло копится и ждёт: вылупится, когда погреют оба (не обязательно в один день)
+  c.egg := jsonb_set(coalesce(c.egg, '{}'::jsonb), array[side], to_jsonb(least(1, greatest(coalesce((c.egg->>side)::real, 0), p_amount))));
+  if c.b is not null and coalesce((c.egg->>'a')::real, 0) >= 1 and coalesce((c.egg->>'b')::real, 0) >= 1 then c.egg := jsonb_set(c.egg, '{hatched}', 'true'); end if;
   update couples set egg = c.egg where id = c.id returning * into c;
   return c;
+end $$;
+
+-- разорвать пару: малыш, записки, события и мечты пары удаляются у обоих. Каждый начнёт заново: тест, яйцо, имя.
+create or replace function public.leave_couple() returns void
+language plpgsql security definer set search_path = public as $$
+declare cid uuid;
+begin
+  if auth.uid() is null then raise exception 'not signed in'; end if;
+  cid := my_couple();
+  if cid is null then return; end if;
+  delete from couples where id = cid;   -- записки, события, мечты удаляются каскадом
 end $$;
 
 create or replace function public.set_meet(p_date date) returns public.couples
@@ -410,9 +420,9 @@ end $$;
 
 -- права на функции: только вошедшим
 revoke all on function public.care(text), public.buy(text,text,int), public.create_couple(text), public.join_couple(text),
-  public.streak_check(), public.streak_restore(), public.set_pet(jsonb,jsonb), public.warm_egg(real), public.set_meet(date), public.name_pet(text,text), public.set_since(date) from public, anon;
+  public.streak_check(), public.streak_restore(), public.set_pet(jsonb,jsonb), public.warm_egg(real), public.set_meet(date), public.name_pet(text,text), public.set_since(date), public.leave_couple() from public, anon;
 grant execute on function public.care(text), public.buy(text,text,int), public.create_couple(text), public.join_couple(text),
-  public.streak_check(), public.streak_restore(), public.set_pet(jsonb,jsonb), public.warm_egg(real), public.set_meet(date), public.name_pet(text,text), public.set_since(date) to authenticated;
+  public.streak_check(), public.streak_restore(), public.set_pet(jsonb,jsonb), public.warm_egg(real), public.set_meet(date), public.name_pet(text,text), public.set_since(date), public.leave_couple() to authenticated;
 
 -- ---------- права на таблицы: явно, не полагаясь на настройки проекта ----------
 -- Гостю (anon) — ничего. Вошедшим — только то, что дальше режут правила RLS выше.

@@ -41,10 +41,10 @@ $('#helloGo').onclick=async()=>{S.me.name=inName.value.trim();S.me.email=inEmail
  if(!CLOUD.on){setStage(nextStage());return}
  if(CLOUD.me()){const b=$('#helloGo');b.disabled=true;try{await CLOUD.ensureCouple();await CLOUD.saveName(S.me.name).catch(()=>{})}catch(e){}b.disabled=false;setStage(nextStage());return}  // уже вошёл по ссылке из письма
  const b=$('#helloGo');b.disabled=true;b.textContent='Отправляем…';try{await sendOtp();setStage('code')}catch(e){}b.textContent='Дальше';chkHello()};
-const inOtp=$('#inOtp');inOtp.oninput=()=>{inOtp.value=inOtp.value.replace(/\D/g,'').slice(0,8);$('#otpGo').disabled=inOtp.value.length<6};
+const inOtp=$('#inOtp');inOtp.oninput=()=>{inOtp.value=inOtp.value.replace(/\D/g,'').slice(0,8);$('#otpGo').disabled=inOtp.value.length<6&&!CLOUD.me()};
 $('#otpGo').onclick=async()=>{const b=$('#otpGo');b.disabled=true;b.textContent='Проверяем…';
- try{await CLOUD.verify(S.me.email,inOtp.value)}catch(e){const m=String(e&&e.message||e);toast(/expired|invalid/i.test(m)?'Код не подошёл или устарел — возьми из последнего письма':/rate|many/i.test(m)?'Слишком много попыток — подожди минуту':'Не вошли: '+m.slice(0,70));inOtp.value='';b.textContent='Войти';return}
- b.textContent='Входим…';try{await CLOUD.ensureCouple();await CLOUD.saveName(S.me.name).catch(()=>{});await CLOUD.saveBasics().catch(()=>{})}catch(e){toast('Вошли, но пара не создалась: '+String(e&&e.message||e).slice(0,60));b.textContent='Войти';b.disabled=false;return}
+ if(!CLOUD.me())try{await CLOUD.verify(S.me.email,inOtp.value)}catch(e){const m=String(e&&e.message||e);toast(/expired|invalid/i.test(m)?'Код не подошёл или устарел — возьми из последнего письма':/rate|many/i.test(m)?'Слишком много попыток — подожди минуту':'Не вошли: '+m.slice(0,70));inOtp.value='';b.textContent='Войти';return}
+ b.textContent='Входим…';try{await CLOUD.ensureCouple();await CLOUD.saveName(S.me.name).catch(()=>{});await CLOUD.saveBasics().catch(()=>{})}catch(e){toast('Вошли, но пара не создалась: '+String(e&&e.message||e).slice(0,120)+'. Нажми «Войти» ещё раз');b.textContent='Войти';b.disabled=false;return}
  b.textContent='Войти';setStage(nextStage())};
 $('#otpAgain').onclick=async()=>{if(Date.now()-otpWait<60000){toast('Можно через минуту');return}try{await sendOtp();toast('Отправили новый код')}catch(e){}};
 
@@ -94,27 +94,28 @@ function pick(i){if(qLock)return;qLock=true;const q=QS[QI],o=q.o[i];S.ans[q.k]=o
 
 /* ---------- яйцо ---------- */
 const today=()=>new Date().toDateString();
-function startEgg(){EGG.x=0;EGG.y=.06;EGG.r=.27;EGG.at=1;EGG.liq=1;EGG.done=false;EGG.h=0;
- const cold=S.egg.day&&S.egg.day!==today()&&(S.egg.me>0||S.egg.her>0)&&!(S.egg.me>=1&&S.egg.her>=1);
- if(S.egg.day!==today()){S.egg={day:today(),me:0,her:0}}
- EGG.w=S.egg.me;EGG.wh=S.egg.her;{const lt=lookTarget();OBT=Object.assign({},lt);}
- const L=S.pair.linked;$('#eggT').textContent=L?'Ваше яйцо':'Согрей его';
- $('#eggS').textContent=!L?'Держи палец на яйце, пока он не проснётся. Половинка придёт позже — и малыш возьмёт её тепло тоже.':cold?'Вчера не успели вдвоём — оно остыло, но живо. Попробуйте сегодня.':'Оно вылупится, когда вы оба погреете его в один день.';
- $('#eggPanel').classList.toggle('solo',!L);$('#eggNote').textContent=L?'каждый греет у себя, в любое время — главное, в один день':'тепло твоего пальца — это первое, что он запомнит';
- $('#epHerN').textContent=her()==='она'?'Она':'Он';$('#eggDemoN').textContent=her();
+function startEgg(){EGG.x=0;EGG.y=.06;EGG.r=.27;EGG.at=1;EGG.liq=1;EGG.done=false;EGG.h=0;EGG.sent=0;
+ if(!S.egg)S.egg={me:0,her:0};
+ if(CLOUD.ready()){const e=CLOUD.couple().egg||{},mine=CLOUD.side()===0?'a':'b',hers=mine==='a'?'b':'a';S.egg.me=Math.max(S.egg.me||0,+e[mine]||0);S.egg.her=S.pair.linked?+e[hers]||0:0}
+ EGG.w=S.egg.me||0;EGG.wh=S.egg.her||0;{const lt=lookTarget();OBT=Object.assign({},lt);}
+ $('#eggT').textContent='Согрей его';
+ $('#eggS').textContent=S.pair.linked?'Держи палец на яйце. Он вылупится, когда погреете вы оба — каждый у себя.':'Держи палец на яйце. Вылупится, когда погреет и твоя половинка.';
+ $('#eggPanel').classList.toggle('solo',false);$('#eggNote').textContent='каждый греет со своего телефона, в любое время';
+ $('#epHerN').textContent=S.pair.pname||(her()==='она'?'Она':'Он');$('#eggDemoN').textContent=her();
  ['#eggPanel','#eggNote'].forEach(s=>$(s).classList.remove('hide'));eggUI();}
 let eggHoldT=0;
 function eggUI(){const pm=Math.round(EGG.w*100),ph=Math.round(EGG.wh*100);
  $('#ringMe').style.setProperty('--p',pm);$('#ringHer').style.setProperty('--p',ph);$('#ringMe').classList.toggle('full',pm>=100);$('#ringHer').classList.toggle('full',ph>=100);
  const H=her()==='она';
- $('#epMe').textContent=EGG.w>=1?'погрел'+(S.me.g==='f'?'а':'')+' сегодня ✓':EGG.hold?(EGG.w<.5?'тёплое… слышит тебя':'шевелится!'):EGG.w>0?`${pm}% · держи ещё`:'держи палец на яйце';
- $('#epHer').textContent=EGG.wh>=1?(H?'погрела ✓':'погрел ✓'):EGG.wh>0?`греет… ${ph}%`:(S.pair.linked?(H?'ещё не грела':'ещё не грел'):'ещё не в паре');
- const showDemo=!CLOUD.on&&S.pair.linked&&EGG.w>=1&&EGG.wh<=0&&!EGG.herOn;$('#eggDemo').classList.toggle('hide',!showDemo);
- if(EGG.w>=1&&EGG.wh<1&&!EGG.done&&S.pair.linked){$('#eggT').textContent='Твоя часть — есть';$('#eggS').textContent=`Теперь ${H?'она':'он'}: в любое время сегодня, со своего телефона. Как только погреет — он вылупится у вас обоих.`}}
-$('#eggDemo').onclick=()=>{EGG.herOn=true;EGG.palm2=[.55,-.15,0];M.v0-=.3;eggUI()};
+ $('#epMe').textContent=EGG.w>=1?'погрел'+(S.me.g==='f'?'а':'')+' ✓':EGG.hold?(EGG.w<.5?'тёплое… слышит тебя':'шевелится!'):EGG.w>0?`${pm}% · держи ещё`:'держи палец на яйце';
+ $('#epHer').textContent=EGG.wh>=1?(H?'погрела ✓':'погрел ✓'):EGG.wh>0?`греет… ${ph}%`:(S.pair.linked?(H?'ещё не грела':'ещё не грел'):(H?'ещё не пришла':'ещё не пришёл'));
+ const showDemo=!CLOUD.on&&EGG.w>=1&&EGG.wh<=0&&!EGG.herOn;$('#eggDemo').classList.toggle('hide',!showDemo);$('#eggInv').classList.toggle('hide',!(CLOUD.on&&!S.pair.linked&&EGG.w>=1&&!EGG.done));$('#eggJoin').classList.toggle('hide',!(CLOUD.on&&!S.pair.linked&&!EGG.done));
+ if(EGG.w>=1&&EGG.wh<1&&!EGG.done){$('#eggT').textContent='Твоя часть — есть';$('#eggS').textContent=S.pair.linked?`Теперь ${H?'она':'он'} — со своего телефона, когда удобно. Как только погреет, он вылупится у вас обоих.`:`Теперь позови ${H?'её':'его'}. ${H?'Она':'Он'} войдёт по ссылке, погреет со своего телефона — и малыш вылупится у вас обоих.`}}
+$('#eggInv').onclick=()=>US.openInvite();$('#eggJoin').onclick=()=>US.openJoin();
+$('#eggDemo').onclick=()=>{if(!S.pair.linked)US.demoLink();EGG.herOn=true;EGG.palm2=[.55,-.15,0];M.v0-=.3;eggUI()};
 function eggTick(dt){if(OB.stage!=='egg')return;
- if(CLOUD.ready()&&S.pair.linked){const e=CLOUD.couple().egg||{};const d=new Date(),iso=new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);const ps=CLOUD.side()===0?'b':'a';
-  const v=e.day===iso?+e[ps]||0:0;if(v>EGG.wh){EGG.wh=v;EGG.palm2=[.55,-.15,1];setTimeout(()=>EGG.palm2[2]=0,1500)}
+ if(CLOUD.ready()&&S.pair.linked){const e=CLOUD.couple().egg||{};const ps=CLOUD.side()===0?'b':'a';
+  const v=e.hatched?1:+e[ps]||0;if(v>EGG.wh){EGG.wh=v;EGG.palm2=[.55,-.15,1];setTimeout(()=>EGG.palm2[2]=0,1500)}
   }
  if(CLOUD.ready()&&EGG.w>=1&&!EGG.sent){EGG.sent=1;CLOUD.warmEgg(1)}
  EGG.a=lerp(EGG.a,EGG.at,1-Math.exp(-dt*2.5));EGG.liq=lerp(EGG.liq,(EGG.hold||EGG.herOn)?.35:.12,1-Math.exp(-dt*1.5));
@@ -129,7 +130,7 @@ function eggTick(dt){if(OB.stage!=='egg')return;
   M.rx=EGG.x+EGG.palm2[0]*EGG.r*.18;M.ry=EGG.y+EGG.palm2[1]*EGG.r*.12;M.lookT=[EGG.palm2[0],EGG.palm2[1]];S.egg.her=EGG.wh;}
  EGG.wDisp=warmT;
  if(!EGG.done)eggUI();
- if(EGG.w>=1&&(EGG.wh>=1||!S.pair.linked)&&!EGG.done){EGG.done=true;S.egg.hatched=true;EGG.hold=false;EGG.herOn=false;EGG.hT=NOW+.4;save();['#eggPanel','#eggNote','#eggDemo'].forEach(s=>$(s).classList.add('hide'));$('#eggT').textContent=S.pair.linked?'Вы согрели его вдвоём':'Ты его согрел'+(S.me.g==='f'?'а':'');$('#eggS').textContent='';}
+ if(EGG.w>=1&&EGG.wh>=1&&!EGG.done){EGG.done=true;S.egg.hatched=true;EGG.hold=false;EGG.herOn=false;EGG.hT=NOW+.4;save();['#eggPanel','#eggNote','#eggDemo'].forEach(s=>$(s).classList.add('hide'));$('#eggT').textContent=S.pair.linked?'Вы согрели его вдвоём':'Ты его согрел'+(S.me.g==='f'?'а':'');$('#eggS').textContent='';}
  if(EGG.done){const k=(NOW-EGG.hT)/1.3;EGG.h=cl(k,0,1);if(k>.15&&!EGG.burst){EGG.burst=1;M.v0+=.5;impulse2(Math.PI/2,.25);impulse3(1,.6);LK.appW=1;$('#eggT').textContent='Он проснулся'}
   if(k>.5)EGG.at=0;if(k>.75&&!EGG.smile){EGG.smile=1;M.exprT=1;M.blushT=1;setTimeout(()=>{M.exprT=0;M.blushT=0},1300)}
   if(k>2.1&&OB.stage==='egg')setStage('name');}}
@@ -273,7 +274,7 @@ document.body.appendChild($('#toast'));
 if(S.stage!=='home'&&S.stage!=='boot'&&!(S.me&&S.me.name))S.stage='boot';
 if(S.stage==='home'&&S.ans&&S.ans.el){OB.stage='home';SC.ob=SC.obT=0;M.form=1;M.R=M.Rt=.27;M.eyeA=1;M.blur=0;LK.appW=1;LK.coreA=.55;stepLook(0,true);M.x=M.rx=M.tx=0;M.y=M.ry=M.ty=homeY();if(S.sleep){M.mode='sleep'}SKY.d=skyGoal();$('#boot').style.opacity=0;onStage('home');}
 else{S.stage='boot';OB.stage='boot';OB.t0=0;}
-CLOUD.boot().then(ok=>{if(!CLOUD.on)return;if(!ok&&OB.stage==='home'){setStage('hello')}chkHello();if(ok&&OB.stage==='home')updHud();if(ok&&OB.stage!=='home'&&OB.stage!=='boot'){const st=nextStage();if(st!==OB.stage&&st!=='hello')setStage(st)}});
+CLOUD.boot().then(ok=>{if(!CLOUD.on)return;if(!ok&&OB.stage==='home'){setStage('hello')}chkHello();if(ok&&OB.stage==='home'){const st=nextStage();if(st!=='home'){setStage(st);return}updHud()}if(ok&&OB.stage!=='home'&&OB.stage!=='boot'){const st=nextStage();if(st!==OB.stage&&st!=='hello')setStage(st)}});
 
 /* ---------- полный сброс без перезагрузки страницы (в просмотрщике перезагрузка и confirm() могут быть заблокированы) ---------- */
 function hardReset(){

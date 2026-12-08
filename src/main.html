@@ -456,6 +456,8 @@ canvas#wx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;disp
 .word small{display:block;margin-top:6px!important;font-family:'Inter',sans-serif;font-size:10px!important;font-weight:600!important;letter-spacing:.16em!important;text-transform:uppercase;opacity:.82!important;text-shadow:none}
 .mrow2.wrap{flex-wrap:wrap;overflow:visible;margin-right:0;padding-right:0}
 body>#toast{position:fixed;z-index:40;color:#fff;background:rgba(20,18,30,.82);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);max-width:calc(100% - 32px);white-space:normal;height:auto;min-height:40px;padding:9px 16px;text-align:left;line-height:1.3}
+#eggInv{position:fixed;left:16px;right:16px;bottom:calc(112px + var(--sa-b));z-index:6;width:auto}
+#eggJoin{position:fixed;left:16px;right:16px;top:calc(20px + var(--sa-t));z-index:6;width:auto;justify-content:flex-end;height:36px;font-size:13.5px}
 </style>
 </head><body>
 <canvas id="gl"></canvas>
@@ -501,6 +503,8 @@ body>#toast{position:fixed;z-index:40;color:#fff;background:rgba(20,18,30,.82);-
  <div class="top"><div class="kick"><b>04</b> яйцо</div><div class="h2" id="eggT">Согрей его</div>
  <div class="sub" id="eggS">Оно вылупится, когда вы оба погреете его в один день.</div></div>
  <div id="eggNote">каждый греет у себя, в любое время — главное, в один день</div>
+ <button id="eggInv" class="btn dark hide">Позвать половинку</button>
+ <button id="eggJoin" class="btn ghost hide">У меня есть приглашение</button>
  <button id="eggDemo" class="btn soft hide">Демо: <span id="eggDemoN">она</span> греет со своего телефона</button>
  <div id="eggPanel" class="glass">
   <div class="ep"><div class="ring" id="ringMe"></div><div><b>Ты</b><span id="epMe">держи палец на яйце</span></div></div>

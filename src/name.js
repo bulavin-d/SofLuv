@@ -27,7 +27,7 @@ async function vote(n){const p=ensure();if(CLOUD.ready()){await CLOUD.namePet('v
 const NM={water:['Бульк','Мими','Лу'],fire:['Искра','Уголёк','Сола'],air:['Пух','Фью','Ним'],earth:['Тофу','Гуми','Боб']};
 function demoHer(){if(CLOUD.on||!S.pair.linked)return;const p=ensure();if(p.prop.her||p.final)return;
  setTimeout(()=>{const q=ensure();if(q.prop.her||q.final)return;const pool=NM[(S.pair.ans&&S.pair.ans.el)||'air'].filter(x=>x!==q.prop.me);q.prop.her=pool[Math.floor(Math.random()*pool.length)];save();
-  if(OB.stage==='home'){toast(`${pn()} предлагает имя «${q.prop.her}»`,'#B89BFF');setTimeout(()=>{if(state()==='choose')openChoose()},1600)}if(window.TAB==='us')US.render()},4200)}
+  if(OB.stage==='home'){toast(`${pn()} предлагает имя «${q.prop.her}»`,'#B89BFF');setTimeout(()=>{if(state()==='choose'&&!(window.TOUR&&TOUR.active()))openChoose()},1600)}if(window.TAB==='us')US.render()},4200)}
 function demoHerVote(){if(CLOUD.on)return;const p=ensure();if(p.final||p.vote.her)return;
  setTimeout(()=>{const q=ensure();if(q.final)return;if(Math.random()<.5){q.vote.her=q.prop.me;q.name=q.prop.me;q.final=true}else{q.vote.her=q.prop.her;if(q.vote.me){q.name=pick2(q.prop.me,q.prop.her);q.final=true;q.by='pet'}}save();finalized();if(window.TAB==='us')US.render()},2600)}
 /* шит выбора: два имени, одно нажатие */

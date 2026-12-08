@@ -27,8 +27,11 @@ let KEY=null,CID='';
 /* из секрета и id пары — ключ. id пары — соль: один секрет не даст ключ другой пары */
 async function derive(secret,coupleId){const raw=await crypto.subtle.importKey('raw',te.encode(normSecret(secret)),'HKDF',false,['deriveKey']);
  return crypto.subtle.deriveKey({name:'HKDF',hash:'SHA-256',salt:te.encode('sofluv:'+coupleId),info:te.encode('sofluv-e2e-v1')},raw,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
-async function setup(secret,coupleId){KEY=await derive(secret,coupleId);CID=coupleId;await put('key',KEY);await put('cid',coupleId);await put('secret',normSecret(secret));return true}
-async function load(){if(!ok())return false;try{KEY=await get('key')||null;CID=await get('cid')||'';return !!KEY}catch(e){return false}}
+async function setup(secret,coupleId){KEY=await derive(secret,coupleId);CID=coupleId;
+ await put('cid',coupleId);await put('secret',normSecret(secret));
+ try{await put('key',KEY)}catch(e){}   // некоторые браузеры не хранят ключ как объект — тогда выводим его из секрета при каждом входе
+ return true}
+async function load(){if(!ok())return false;try{CID=await get('cid')||'';KEY=null;try{KEY=await get('key')||null}catch(e){}if(!KEY){const s=await get('secret');if(s&&CID)KEY=await derive(s,CID)}return !!KEY}catch(e){return false}}
 async function secret(){try{return await get('secret')||''}catch(e){return''}}
 async function forget(){KEY=null;CID='';try{await del('key');await del('cid');await del('secret')}catch(e){}}
 /* шифр: AES-GCM, случайный IV 96 бит на каждое сообщение, id пары — доп. данные (AAD) */

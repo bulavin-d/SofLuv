@@ -34,7 +34,7 @@ const fmt=d=>d.toLocaleDateString('ru-RU',{day:'numeric',month:'long'});
 function when(ts){const d=new Date(ts),n=new Date();const hm=d.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});if(d.toDateString()===n.toDateString())return 'сегодня '+hm;if(d.toDateString()===new Date(Date.now()-864e5).toDateString())return 'вчера '+hm;return fmt(d)}
 function plural(n,a,b,c){n=Math.abs(n)%100;const n1=n%10;if(n>10&&n<20)return c;if(n1>1&&n1<5)return b;if(n1===1)return a;return c}
 
-let VIEW='pair';
+let VIEW='pair',CERR='',CTRY=0;
 let OPN={feed:1,'g:hard':1};           // что раскрыто
 function go(v){VIEW=v;render();const u=$('#us');if(u)u.scrollTop=0}
 if(!S.push)S.push={need:1,fire:1,partner:1,notes:1,ritual:1};
@@ -55,7 +55,9 @@ function render(){
  if(!linked&&VIEW==='her')VIEW='pair';
  const segs=linked?[['pair','Мы'],['her',pn],['me','Я']]:[['pair','Мы'],['me','Я']];
  let body='';
- if(CLOUD.on&&!CLOUD.ready())body=`<div class="skc">${SK(1,128)}${SK(1,64)}${SK(3,52)}</div>`;
+ if(CLOUD.on&&!CLOUD.ready()){
+  if(CERR)body=`<div class="ucard emp"><div class="h3">Сервер не создал пару</div><div class="c">${esc(CERR)}</div><button class="btn dark" id="uRetry">Повторить</button></div>`;
+  else{body=`<div class="skc">${SK(1,128)}${SK(1,64)}${SK(3,52)}</div>`;if(CLOUD.me()&&!CTRY){CTRY=1;CLOUD.ensureCouple().then(()=>{CTRY=0;render()}).catch(e=>{CTRY=0;CERR=String(e&&e.message||e);render()})}}}
  else if(VIEW==='pair')body=linked?pairView(pn,pet,fi):emptyView(pn,pet);
  else body=VIEW==='me'?meView(pn,pet):herView(pn,pet);
  $('#us').style.setProperty('--acc',hx(CR().b));
@@ -141,6 +143,7 @@ function setRow(){return row('set','settings','Настройки','',`
   ${CLOUD.on?`<button class="dt lnkrow" id="uPush"><span>Включить уведомления</span>${ic('chevron-right','sm')}</button><button class="dt lnkrow" id="uTestPush"><span>Проверить уведомление</span>${ic('chevron-right','sm')}</button>`:''}
   <button class="dt lnkrow" id="uTour"><span>Показать обучение</span>${ic('chevron-right','sm')}</button>
   ${S.pair.linked?`<button class="dt lnkrow" id="uInv2"><span>Приглашение и код пары</span>${ic('chevron-right','sm')}</button>`:''}
+  ${S.pair.linked?`<button class="dt lnkrow" id="uLeave"><span>Разорвать пару</span>${ic('x','sm')}</button>`:''}
   ${S.pet.final?`<button class="dt lnkrow" id="uRename"><span>Переименовать малыша</span>${ic('chevron-right','sm')}</button>`:''}
   ${CLOUD.on?`<button class="dt lnkrow" id="uSecret"><span>Секрет пары</span>${ic('chevron-right','sm')}</button><button class="dt lnkrow" id="uOut"><span>Выйти</span>${ic('log-out','sm')}</button>`:`<button class="dt lnkrow" id="uReset"><span>Начать заново · демо</span>${ic('trash-2','sm')}</button>`}`)}
 
@@ -171,6 +174,7 @@ function meView(pn,pet){const c=D2.cards.me;const FS=fieldsFor('me');const fille
 
 function bind(){
  $$('.useg button').forEach(b=>b.onclick=()=>go(b.dataset.v));
+ {const rt=$('#uRetry');if(rt)rt.onclick=()=>{CERR='';render()}}
  $$('.lr .lh').forEach(b=>b.onclick=()=>{const r=b.parentElement;const k=r.dataset.k;if(!r.classList.contains('ex'))return;OPN[k]=!OPN[k];r.classList.toggle('op',!!OPN[k])});
  const on=(id,f)=>{const e=$(id);if(e)e.onclick=f};
  on('#uFireS',()=>{const f=$('#uFire');if(f)f.scrollIntoView({behavior:'smooth',block:'center'})});
@@ -181,6 +185,12 @@ function bind(){
   <label class="field" style="margin-top:14px"><input id="rnI" maxlength="14" placeholder="${esc(S.pet.name||'')}"></label><button class="btn dark" id="rnOk" style="margin-top:12px">Предложить</button>`);
   $('#rnOk').onclick=()=>{const v=$('#rnI').value.trim();if(!v)return;NAME.propose(v);closeSheet();render()}});
  on('#uName',()=>NAME.openChoose());
+ on('#uLeave',()=>{const pn=esc(S.pair.pname||Pn());sheet(`<div class="kk">пара</div><div class="h2" style="margin-top:6px">Разорвать пару?</div>
+  <div class="sub" style="margin-top:8px">${esc(S.pet.name||'Малыш')} исчезнет у вас обоих, вместе с записками, фото и мечтами. Каждый начнёт заново: тест, яйцо, имя — и сможет позвать кого угодно. Отменить нельзя.</div>
+  <button class="btn dark" id="lvOk" style="margin-top:16px;background:#D9344F">Разорвать</button><button class="btn ghost" id="lvNo">Отмена</button>`);
+  $('#lvNo').onclick=closeSheet;$('#lvOk').onclick=async()=>{const b=$('#lvOk');b.disabled=true;b.textContent='Разрываем…';
+   try{if(CLOUD.on)await CLOUD.leaveCouple();else{S.pair={code:S.pair.code,linked:false,since:S.pair.since};S.pet={name:'',born:0};S.egg={me:0,her:0};S.ans={};save()}
+    D2.dreams=[];D2.cards.her={};sv();closeSheet();tab('home');setStage(nextStage())}catch(e){b.disabled=false;b.textContent='Разорвать';toast('Не получилось: '+String(e&&e.message||e).slice(0,80))}}});
  const pu=$('#uPush');if(pu)pu.onclick=()=>PERM.askPush(true);on('#uTestPush',()=>PERM.testPush());
  on('#uSecret',openSecret);
  const ou=$('#uOut');if(ou)ou.onclick=e=>{const b=e.currentTarget;if(!b.dataset.arm){b.dataset.arm=1;b.querySelector('span').textContent='Точно выйти? Нажми ещё раз';return}CLOUD.signOut().then(()=>hardReset())};
@@ -239,15 +249,21 @@ async function openInvite(){const pw=g()?'его':'её';
  sheet(`<div class="kk">пара</div><div class="h2" style="margin-top:6px">${S.pair.linked?'Приглашение':'Позови '+pw}</div>
   <div class="sub" style="margin-top:8px">${S.pair.linked?'Нужно, если ' +P()+' войдёт с нового телефона.':`${P()==='она'?'Пусть откроет':'Пусть откроет'} ссылку или наведёт камеру на код — и малыш станет общим.`}</div>
   <div class="qr" id="qr2">${SK(1,180)}</div>
+  <button class="code" id="invCode" style="width:100%;margin-bottom:10px;text-align:left"><div><div class="k">Код приглашения · нажми, чтобы скопировать</div><div class="v" id="invCv">…</div></div>${ic('copy','sm')}</button>
   <button class="btn dark" id="invSh">${ic('share-2')}Отправить ссылку</button>
   <div class="fine2">${ic('lock','sm')}<span>В ссылке — секрет пары. Отправь лично ${Pd()}.</span></div>`);
- const sec=await SEC.secret();const cp=CLOUD.couple();if(!cp||!sec)return;const link=CLOUD.inviteLink(cp.code,sec);
+ let sec=await SEC.secret(),cp=CLOUD.couple();
+ if(!cp||!sec){try{await CLOUD.ensureCouple()}catch(e){$('#qr2').innerHTML=`<div class="c" style="padding:12px;text-align:center">Не получилось: ${esc(String(e&&e.message||e))}</div>`;return}sec=await SEC.secret();cp=CLOUD.couple()}
+ if(!cp||!sec){$('#qr2').innerHTML=`<div class="c" style="padding:12px;text-align:center">Пара не найдена. Закрой и открой приложение.</div>`;return}
+ const link=CLOUD.inviteLink(cp.code,sec);
  try{const q=qrcode(0,'M');q.addData(link);q.make();$('#qr2').innerHTML=q.createSvgTag({cellSize:4,margin:0,scalable:true})}catch(e){$('#qr2').innerHTML=''}
+ const full=cp.code+sec;$('#invCv').textContent=cp.code.slice(0,4)+'-'+cp.code.slice(4)+' · ••••';
+ $('#invCode').onclick=async()=>{try{await navigator.clipboard.writeText(full);toast('Код скопирован — вставь его половинке в «У меня есть приглашение»')}catch(e){}};
  $('#invSh').onclick=()=>shareText(`Давай растить малыша вместе в SofLuv. Открой ссылку: ${link}`,link)}
 function openJoin(){if(!CLOUD.on)return openInvite();
  sheet(`<div class="kk">пара</div><div class="h2" style="margin-top:6px">Приглашение</div>
   <div class="sub" style="margin-top:8px">Вставь ссылку от половинки. Твой малыш станет общим — тем, что у ${g()?'него':'неё'}.</div>
-  <label class="field" style="margin-top:14px"><input id="jI" autocapitalize="characters" autocomplete="off" placeholder="https://…#j=…"></label>
+  <label class="field" style="margin-top:14px"><input id="jI" autocapitalize="characters" autocomplete="off" placeholder="Ссылка или код приглашения"></label>
   <button class="btn dark" id="jGo" style="margin-top:12px">Соединить</button>`);
  $('#jGo').onclick=async()=>{const inv=CLOUD.parseInvite($('#jI').value);if(!inv){toast('Это не похоже на приглашение');return}const b=$('#jGo');b.disabled=true;b.textContent='Соединяем…';
   try{localStorage.setItem('sofluv-inv','#j='+inv.code+'.'+inv.secret)}catch(e){}await CLOUD.ensureCouple();closeSheet();
@@ -406,5 +422,5 @@ function openStory(){const dn=daysTogether();const done=D2.dreams.filter(d=>d.do
 function reset(){D2={dreams:[],cards:{me:{},her:{}},seen:false};try{localStorage.removeItem(UK)}catch(e){}}
 function setCard(w,c){D2.cards[w]=Object.assign({},c);sv();if(VIEW!=='pair'&&window.TAB==='us')render()}
 function answer(k,v){D2.cards.me[k]=v;sv();CLOUD.saveCard(D2.cards.me)}
-return{render,reset,sheet,close:closeSheet,go,cards:()=>D2.cards,setCard,answer,fields:()=>fieldsFor('me'),demoLink,openInvite,openMood};})();
+return{render,reset,sheet,close:closeSheet,go,cards:()=>D2.cards,setCard,answer,fields:()=>fieldsFor('me'),demoLink,openInvite,openJoin,openMood};})();
 window.US=US;
