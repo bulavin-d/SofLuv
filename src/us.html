@@ -677,6 +677,28 @@ body.chon #app .nav,body.chon #kin{opacity:0!important;pointer-events:none!impor
 .lst a.lnk>span{flex:1}.lst a.lnk>i{width:30px;height:30px;border-radius:10px;background:#fff;display:grid;place-items:center}
 a.btn{display:flex;align-items:center;justify-content:center;text-decoration:none;color:inherit}
 .mapmsg{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;line-height:1.4}
+
+.mapw{touch-action:none;user-select:none;-webkit-user-select:none}
+.mapw .mt{position:absolute;inset:0;will-change:transform}
+.mctl{position:absolute;right:10px;top:10px;z-index:4;display:flex;flex-direction:column;border-radius:16px;overflow:hidden;background:rgba(255,255,255,.88);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);box-shadow:0 8px 20px -10px rgba(0,0,0,.35)}
+.mctl button{width:40px;height:40px;display:grid;place-items:center}.mctl button+button{border-top:1px solid rgba(23,21,28,.08)}.mctl svg{width:18px;height:18px}
+.mgo{position:absolute;left:10px;bottom:10px;z-index:4;display:flex;gap:6px}
+.mgo button{display:flex;align-items:center;gap:6px;height:36px;padding:0 12px 0 4px;border-radius:18px;background:rgba(255,255,255,.9);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);font-size:13px;font-weight:600;box-shadow:0 8px 20px -10px rgba(0,0,0,.35)}
+.mgo .av{width:28px;height:28px}
+.mapw .attr{z-index:4}
+
+/* локация */
+.locst{display:flex;gap:14px;align-items:center}.locst .h2{font-size:24px}
+.locst .ld{width:16px;height:16px;border-radius:8px;flex:none;background:#B9B6C3;box-shadow:0 0 0 6px rgba(185,182,195,.2)}
+.locst.on .ld{background:#22B573;box-shadow:0 0 0 6px rgba(34,181,115,.18);animation:mb 2.4s ease-in-out infinite}
+.locst.search .ld{background:#4C8DFF;box-shadow:0 0 0 6px rgba(76,141,255,.18);animation:mb 1.2s ease-in-out infinite}
+.locst.denied .ld,.locst.weak .ld{background:#FF8A3D;box-shadow:0 0 0 6px rgba(255,138,61,.18)}
+.steps{margin:0;padding:14px 16px 14px 34px;border-radius:18px;background:rgba(23,21,28,.04);font-size:14.5px;line-height:1.45}.steps li+li{margin-top:6px}
+.kv .av{width:22px;height:22px;display:inline-block;vertical-align:middle}
+.kv .kvb{width:100%;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-top:1px solid rgba(23,21,28,.06);font-size:14.5px;text-align:left}
+.kv .kvb span{display:inline-flex;align-items:center;gap:8px;color:var(--ink2)}.kv .kvb b{flex:1;text-align:right;font-weight:600}
+.warn{color:#E0681A!important}.lst button em.warn{color:#E0681A}
+.steps strong{font-weight:600}
 </style>
 <section id="us"></section>
 <div id="uSheet"><div class="sc"></div><div class="pn"></div></div>

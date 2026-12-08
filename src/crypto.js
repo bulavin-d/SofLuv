@@ -1,10 +1,8 @@
 /* =====================================================================
-   SofLuv · шифрование
-   У пары есть «секрет пары». Из него через HKDF-SHA256 получаются два ключа AES-GCM-256:
-   · KEY — сообщения, фото, голосовые, карточки, мечты, ответы. Его копия, зашифрованная открытым ключом
-     модератора (RSA-OAEP), лежит в couples.kesc — так модерация может проверить пару при нарушениях.
-   · KEYP — место и цикл. Его нет ни у кого, кроме двоих в паре.
-   В базе лежит только шифротекст: утечка базы ничего не раскрывает.
+   SofLuv · данные пары
+   С v14 новые данные хранятся открытым видом: {v:0, d:…}. Их защищают правила доступа базы (RLS):
+   пару видят только двое и модерация. Шифрования на телефоне больше нет — нет ключа, который можно потерять.
+   Старые записи (v1/v2, до v14) ещё зашифрованы: их читаем ключом, если он сохранился на этом телефоне.
    ===================================================================== */
 const SEC=(()=>{
 const A32='ABCDEFGHJKMNPQRSTUVWXYZ23456789';           // без похожих символов: 0/O, 1/I/L
@@ -37,13 +35,11 @@ async function escrow(pubJwk){if(!RAW)return'';const pk=await crypto.subtle.impo
 async function secret(){try{return await get('secret')||''}catch(e){return''}}
 async function forget(){KEY=null;KEYP=null;RAW=null;CID='';try{await del('key');await del('cid');await del('secret')}catch(e){}}
 /* шифр: AES-GCM, случайный IV 96 бит на каждое сообщение, id пары — доп. данные (AAD) */
-async function enc(obj){if(!KEY)throw new Error('нет ключа пары');const iv=rnd(12);
- const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:te.encode(CID)},KEY,te.encode(JSON.stringify(obj)));return{v:1,iv:b64(iv),ct:b64(ct)}}
-async function dec(box){if(!KEY||!box||!box.ct)return null;try{const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(box.iv),additionalData:te.encode(CID)},KEY,unb64(box.ct));return JSON.parse(td.decode(pt))}catch(e){return null}}
-async function encP(obj){if(!KEYP)throw new Error('нет ключа пары');const iv=rnd(12);
- const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:te.encode(CID)},KEYP,te.encode(JSON.stringify(obj)));return{v:2,iv:b64(iv),ct:b64(ct)}}
-async function decP(box){if(!KEYP||!box||!box.ct)return null;try{const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(box.iv),additionalData:te.encode(CID)},KEYP,unb64(box.ct));return JSON.parse(td.decode(pt))}catch(e){return null}}
-async function encBytes(buf){const iv=rnd(12);const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:te.encode(CID)},KEY,buf);const out=new Uint8Array(12+ct.byteLength);out.set(iv,0);out.set(new Uint8Array(ct),12);return out}
-async function decBytes(buf){const u=new Uint8Array(buf);return crypto.subtle.decrypt({name:'AES-GCM',iv:u.slice(0,12),additionalData:te.encode(CID)},KEY,u.slice(12))}
-return{escrow,encP,decP,ok,code,newSecret,fmtSecret,normSecret,setup,load,secret,forget,enc,dec,encBytes,decBytes,has:()=>!!KEY};})();
+async function enc(obj){return{v:0,d:obj}}
+async function dec(box){if(!box)return null;if(box.v===0)return box.d===undefined?null:box.d;if(!box.ct)return null;
+ const k=box.v===2?KEYP:KEY;if(!k)return null;try{const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(box.iv),additionalData:te.encode(CID)},k,unb64(box.ct));return JSON.parse(td.decode(pt))}catch(e){return null}}
+const encP=enc,decP=dec;
+/* старые файлы (.bin) — зашифрованы; новые (.raw) — как есть */
+async function decBytes(buf){if(!KEY)throw new Error('Старое фото или голосовое: открыть можно только на телефоне, где был ключ пары');const u=new Uint8Array(buf);return crypto.subtle.decrypt({name:'AES-GCM',iv:u.slice(0,12),additionalData:te.encode(CID)},KEY,u.slice(12))}
+return{escrow,encP,decP,ok,code,newSecret,fmtSecret,normSecret,setup,load,secret,forget,enc,dec,decBytes,has:()=>!!KEY};})();
 window.SEC=SEC;

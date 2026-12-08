@@ -70,7 +70,7 @@ function step(dt){if(OB.stage!=='home')return;if(!pushed)showPush();
  if(show&&!n&&!b.dataset.k&&NOW>hintT&&!(window.TOUR&&TOUR.active())){hintT=NOW+rnd(300,600);if(askQ())return;const gs=gossip();if(gs){b.className='bub txt on';b.innerHTML=bubH('sparkle',gs);b.dataset.k='gossip';setTimeout(()=>{if(b.dataset.k==='gossip'){b.classList.remove('on');b.dataset.k=''}},6000)}}
  if(!show&&!keep&&b.dataset.k&&b.dataset.k!=='hint'&&home){b.classList.remove('on');b.dataset.k='';bubK=''}
  const tx=b.classList.contains('txt');const [x,y]=toScr(M.x+(tx?0:M.R*.92),M.y+M.R*(tx?1.25:1.08));b.style.transform=`translate(${x}px,${y}px) translate(${tx?'-50%':'-20%'},-100%)`;}
-function bubTap(){const k=$('#bub').dataset.k;if(k==='ldr'){$('#bub').classList.remove('on');$('#bub').dataset.k='';const t=$('#bub').dataset.t;if(window.US)(t==='q2'?US.openQ2():t==='peace'?US.openPeace():US.openHerNow());return}if(k==='inbox'){if(window.MEDIA)MEDIA.unlock();return openInbox()}if(k==='q')return answerQ();if(k==='food')feed();else if(k==='wash')startWash();else if(k==='love')hint('Погладь меня пальцем');else if(k==='sleep')sleep();else if(k==='gossip'){$('#bub').classList.remove('on');$('#bub').dataset.k='';if(window.US)US.openHer()}}
+function bubTap(){const k=$('#bub').dataset.k;if(k==='ldr'){$('#bub').classList.remove('on');$('#bub').dataset.k='';const t=$('#bub').dataset.t;if(window.US)(t==='q2'?US.openQ2():t==='peace'?US.openPeace():t==='locask'?US.openLoc():US.openHerNow());return}if(k==='inbox'){if(window.MEDIA)MEDIA.unlock();return openInbox()}if(k==='q')return answerQ();if(k==='food')feed();else if(k==='wash')startWash();else if(k==='love')hint('Погладь меня пальцем');else if(k==='sleep')sleep();else if(k==='gossip'){$('#bub').classList.remove('on');$('#bub').dataset.k='';if(window.US)US.openHer()}}
 function uniforms(){heartsStep();u4v('uHT',[0,1,2,3,4,5,6,7].map(i=>{const h=HT[i];return h?[h.cx||h.x,h.cy||h.y,h.sz||h.s,h.a||0]:[0,0,0,0]}));u1('uDirt',sm(Math.max(0,(.62-L.clean)/.62)));u1('uFoam',W.vis);
  u4v('uFP',[0,1,2,3,4,5].map(i=>W.pts[i]||[0,0,0,0]));}
 /* пуши от малыша: персональные, каждому своё. Правила (на сервере, Supabase Edge Function по крону):
@@ -108,8 +108,9 @@ function incoming(row){if(window.US&&US.chatAdd(row))return;inbox.push(row);cons
  if(navigator.vibrate)navigator.vibrate(40)}
 function incomingLdr(b){if(b.type==='cycle')return;const P=S.pair.pname||(S.me.g==='f'?'Он':'Она'),a=S.me.g==='f'?'':'а';
  if(b.type==='mood'){if(window.KIN)KIN.refresh();if(window.TAB==='us'&&window.US)US.render();return}   // настроение — тихо, в статусе над малышом и в «Мы»
- const txt=b.type==='q2'?`${P} ответил${a} на вопрос дня. Ответь — и увидишь`:`${P} хочет мириться`;
- const bb=$('#bub');if(bb.dataset.k==='inbox')return;bb.className='bub txt on in';bb.innerHTML=bubH(b.type==='q2'?'circle-help':'heart-handshake',txt,'acc');bb.dataset.k='ldr';bb.dataset.t=b.type;if(M.mode==='idle'){M.exprT=b.type==='peace'?4:1;M.v0-=.35;setTimeout(()=>M.exprT=0,1200)}if(navigator.vibrate)navigator.vibrate([60,80,60])}
+ if(b.type==='locask'&&window.GEO&&GEO.state()==='on')return;   // уже делится — не дёргаем
+ const txt=b.type==='q2'?`${P} ответил${a} на вопрос дня. Ответь — и увидишь`:b.type==='locask'?`${P} просит включить локацию`:`${P} хочет мириться`;
+ const bb=$('#bub');if(bb.dataset.k==='inbox')return;bb.className='bub txt on in';bb.innerHTML=bubH(b.type==='q2'?'circle-help':b.type==='locask'?'map-pin':'heart-handshake',txt,'acc');bb.dataset.k='ldr';bb.dataset.t=b.type;if(M.mode==='idle'){M.exprT=b.type==='peace'?4:1;M.v0-=.35;setTimeout(()=>M.exprT=0,1200)}if(navigator.vibrate)navigator.vibrate([60,80,60])}
 async function openInbox(){const row=inbox.shift();const b=$('#bub');b.classList.remove('on');b.dataset.k='';if(!row)return;
  const item={id:row.id,kind:row.kind,row,ts:Date.parse(row.at),who:'her',body:await SEC.dec(row.box)};
  if(row.kind==='photo')MEDIA.view(item);else if(row.kind==='voice')MEDIA.play(item);else if(window.US)US.openChat(row.id);

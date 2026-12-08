@@ -37,7 +37,7 @@ inName.oninput=chkHello;inEmail.oninput=chkHello;chkHello();
 let otpWait=0;
 async function sendOtp(){const e=inEmail.value.trim();$('#codeS').textContent=`Отправили код на ${e}. Если нет — загляни в «Спам»`;
  try{await CLOUD.sendCode(e);otpWait=Date.now()}catch(err){toast(/rate/i.test(err.message)?'Слишком часто — подожди минуту':'Не получилось отправить код');throw err}}
-$('#helloGo').onclick=async()=>{S.terms=2;S.me.name=inName.value.trim();S.me.email=inEmail.value.trim()||S.me.email;document.activeElement.blur();M.v0-=.3;save();
+$('#helloGo').onclick=async()=>{S.terms=3;S.me.name=inName.value.trim();S.me.email=inEmail.value.trim()||S.me.email;document.activeElement.blur();M.v0-=.3;save();
  if(!CLOUD.on){setStage(nextStage());return}
  if(CLOUD.me()){const b=$('#helloGo');b.disabled=true;try{await CLOUD.ensureCouple();await CLOUD.saveName(S.me.name).catch(()=>{})}catch(e){}b.disabled=false;setStage(nextStage());return}  // уже вошёл по ссылке из письма
  const b=$('#helloGo');b.disabled=true;b.textContent='Отправляем…';try{await sendOtp();setStage('code')}catch(e){}b.textContent='Дальше';chkHello()};
@@ -278,10 +278,10 @@ if(S.stage!=='home'&&S.stage!=='boot'&&!(S.me&&S.me.name))S.stage='boot';
 if(S.stage==='home'&&S.ans&&S.ans.el){OB.stage='home';SC.ob=SC.obT=0;M.form=1;M.R=M.Rt=.27;M.eyeA=1;M.blur=0;LK.appW=1;LK.coreA=.55;stepLook(0,true);M.x=M.rx=M.tx=0;M.y=M.ry=M.ty=homeY();if(S.sleep){M.mode='sleep'}SKY.d=skyGoal();$('#boot').style.opacity=0;onStage('home');}
 else{S.stage='boot';OB.stage='boot';OB.t0=0;}
 /* обновлённые правила: один раз, тем, кто зарегистрировался раньше */
-function termsCheck(){if((S.terms||0)>=2||!CLOUD.on||!CLOUD.me()||OB.stage!=='home'||!window.US)return;
- US.sheet(`<div class="kk">правила</div><div class="h2">Мы обновили правила</div><div class="sub">Чтобы защищать пары от злоупотреблений, модерация может проверять сообщения, фото и голосовые. Место и цикл ей недоступны.</div>
+function termsCheck(){if((S.terms||0)>=3||!CLOUD.on||!CLOUD.me()||OB.stage!=='home'||!window.US)return;
+ US.sheet(`<div class="kk">правила</div><div class="h2">Обновили правила</div><div class="sub">Данные теперь хранятся на защищённом сервере без ключа на телефоне — поэтому ничего не теряется при новом телефоне. Модерация может проверять сообщения и фото. Место и цикл — нет.</div>
   <button class="btn dark" id="trOk">Принимаю</button><a class="btn ghost" href="legal.html" target="_blank">Прочитать правила</a>`);
- $('#trOk').onclick=()=>{S.terms=2;save();US.close();CLOUD.maybeEscrow()}}
+ $('#trOk').onclick=()=>{S.terms=3;save();US.close()}}
 setTimeout(termsCheck,4000);
 {let m='';try{m=sessionStorage.getItem('sofluv-msg')||'';sessionStorage.removeItem('sofluv-msg')}catch(e){}if(m)setTimeout(()=>toast(m),1800)}
 CLOUD.boot().then(ok=>{if(!CLOUD.on)return;if(!ok&&OB.stage==='home'){setStage('hello')}chkHello();if(ok&&OB.stage==='home'){const st=nextStage();if(st!=='home'){setStage(st);return}updHud()}if(ok&&OB.stage!=='home'&&OB.stage!=='boot'){const st=nextStage();if(st!==OB.stage&&st!=='hello')setStage(st)}});

@@ -1,6 +1,6 @@
 /* =====================================================================
    SofLuv · голосовые и фото. Малыш их «приносит» партнёру.
-   Файл шифруется на телефоне (AES-GCM) и только потом уходит в приватное хранилище Supabase.
+   Файл уходит в приватное хранилище Supabase: открыть его могут только двое в паре (и модерация).
    В демо-режиме (без сервера) всё хранится в IndexedDB этого телефона.
    ===================================================================== */
 const MEDIA=(()=>{
@@ -44,8 +44,8 @@ function unlock(){try{if(!AU.src||AU.src.startsWith('data:')){AU.src=SILENT;AU.p
  try{if(!ac){ac=new (window.AudioContext||window.webkitAudioContext)();const src=ac.createMediaElementSource(AU);an=ac.createAnalyser();an.fftSize=256;src.connect(an);an.connect(ac.destination)}if(ac.state==='suspended')ac.resume()}catch(e){an=null}}
 function stop(){try{AU.pause()}catch(e){}if(playing&&playing.onEnd)playing.onEnd();playing=null;M.exprT=0}
 async function play(item,ui){unlock();if(playing&&playing.id===item.id){stop();return}stop();const me={id:item.id,onEnd:ui&&ui.end};playing=me;ui&&ui.load&&ui.load();
- let blob=null;try{blob=await blobOf(item)}catch(e){}if(playing!==me)return;
- if(!blob){stop();toast('Не удалось открыть голосовое');return}
+ let blob=null,err=null;try{blob=await blobOf(item)}catch(e){err=e}if(playing!==me)return;
+ if(!blob){stop();toast(err&&err.message||'Не удалось открыть голосовое');if(err&&window.CLOUD)CLOUD.reportErr('voice-open',err);return}
  if(curUrl)URL.revokeObjectURL(curUrl);curUrl=URL.createObjectURL(blob);AU.src=curUrl;
  const buf=new Uint8Array(128);let raf=0;
  const tick=()=>{if(playing!==me)return;if(an){an.getByteTimeDomainData(buf);let m=0;for(const v of buf)m=Math.max(m,Math.abs(v-128));if(m>14&&window.TAB==='home'){M.v0-=m/900;M.exprT=1}}
@@ -53,8 +53,12 @@ async function play(item,ui){unlock();if(playing&&playing.id===item.id){stop();r
  AU.onended=()=>{cancelAnimationFrame(raf);if(playing===me)stop()};
  try{await AU.play();ui&&ui.start&&ui.start();tick()}
  catch(e){cancelAnimationFrame(raf);stop();toast(/NotSupported|decode/i.test(String(e&&e.name)+String(e&&e.message))?'Этот телефон не умеет такой формат звука — обнови iOS':'Нажми ещё раз, чтобы послушать')}}
-async function view(item){const blob=await blobOf(item);if(!blob){toast('Не удалось открыть');return}const url=URL.createObjectURL(blob);
- const v=$('#viewer');v.innerHTML=`<div class="vb" style="background-image:url(${item.body&&item.body.thumb||''})"></div><img src="${url}" alt=""><button class="vx" aria-label="Закрыть">${ic('x')}</button>`;v.classList.add('on');
- const img=v.querySelector('img');img.onload=()=>img.classList.add('in');v.onclick=()=>{v.classList.remove('on');setTimeout(()=>{v.innerHTML='';URL.revokeObjectURL(url)},400)}}
+/* просмотр фото: сразу открываем размытое превью, полное подгружается поверх */
+async function view(item){const v=$('#viewer');let url='';
+ v.innerHTML=`<div class="vb" style="background-image:url(${item.body&&item.body.thumb||''})"></div><img alt=""><button class="vx" aria-label="Закрыть">${ic('x')}</button>`;v.classList.add('on');
+ const close=()=>{v.classList.remove('on');setTimeout(()=>{v.innerHTML='';if(url)URL.revokeObjectURL(url)},400)};v.onclick=close;
+ let blob=null;try{blob=await blobOf(item)}catch(e){toast(e&&e.message||'Не удалось открыть фото');close();if(window.CLOUD)CLOUD.reportErr('photo-open',e);return}
+ if(!blob){toast('Не удалось открыть фото');close();return}
+ url=URL.createObjectURL(blob);const img=v.querySelector('img');if(!img)return;img.onload=()=>img.classList.add('in');img.src=url}
 return{recStart,recStop,recCancel,stop,unlock,recording,photo,send,list,play,view,blobOf};})();
 window.MEDIA=MEDIA;

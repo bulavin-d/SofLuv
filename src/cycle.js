@@ -2,7 +2,7 @@
    SofLuv · цикл, как во Flo. Ведёт она — отмечает дни месячных в календаре.
    Из её отметок сами считаются средняя длина цикла и месячных, прогноз, овуляция и фертильные дни.
    Что видит он, решает она: ничего, только фазу (без дат) или всё (календарь).
-   Данные шифруются ключом пары, как записки. Это подсказки для заботы, не медицина и не контрацепция.
+   Это подсказки для заботы, не медицина и не контрацепция.
    ===================================================================== */
 const CYC=(()=>{
 if(!S.cycle)S.cycle={start:'',len:28,per:5,share:'full',log:[]};
@@ -63,9 +63,7 @@ function share(){if(S.me.g!=='f'||!window.CLOUD||!CLOUD.ready())return;const i=i
  if(C.share==='none'||!i)box={type:'cycle',share:'none'};
  else if(C.share==='phase')box={type:'cycle',share:'phase',ph:i.ph,d:tISO()};
  else box={type:'cycle',share:'full',days:C.days.filter(x=>diffD(x,tISO())<200),len:C.len,per:C.per};
- const k=JSON.stringify(box);if(k===lastSent)return;lastSent=k;
- /* цикл шифруется вторым ключом пары — модерации он недоступен */
- SEC.encP(box).then(p=>CLOUD.sendNote('answer',{type:'cyc',p})).catch(()=>{})}
+ const k=JSON.stringify(box);if(k===lastSent)return;lastSent=k;CLOUD.sendNote('answer',box).catch(e=>{lastSent='';CLOUD.reportErr('cycle',e)})}
 function incoming(b){if(!b||b.type!=='cycle')return false;S.cycHer=b;save();return true}
 function herData(){const b=S.cycHer;if(!b||b.share!=='full')return null;if(!b.days&&b.start){const d=[];for(let i=0;i<(+b.per||5);i++)d.push(addD(b.start,i));return{days:d,len:b.len,per:b.per}}return{days:b.days||[],len:b.len,per:b.per}}
 function her(){const b=S.cycHer;if(!b||b.share==='none')return null;

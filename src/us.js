@@ -51,7 +51,7 @@ function render(){const u=$('#us');if(!u)return;
  if(CLOUD.on&&!CLOUD.ready()){
   if(CERR)body=`<div class="ucard emp"><div class="h3">Сервер не создал пару</div><div class="c">${esc(CERR)}</div><button class="btn dark" id="uRetry">Повторить</button></div>`;
   else{body=`<div class="skc">${SK(1,128)}<div class="bg2">${SK(4,150)}</div></div>`;if(CLOUD.me()&&!CTRY){CTRY=1;CLOUD.ensureCouple().then(()=>{CTRY=0;render()}).catch(e=>{CTRY=0;CERR=String(e&&e.message||e);render()})}}}
- else body=linked?(CLOUD.needKey()?keyCard():'')+pairView(fi):emptyView();
+ else body=linked?pairView(fi):emptyView();
  u.style.setProperty('--acc',hx(CR().b));
  u.innerHTML=`<div class="uw"><div class="uhd"><div class="h1">Мы</div>${linked?`<button class="fireS ${fi.done?'on':''}" id="uFireS">${ic('flame')}${fi.n}</button>`:''}</div>${body}
 </div>`;
@@ -95,7 +95,7 @@ function pairView(fi){const mt=LDR.moodToday(),q2=LDR.q2Today(),md=LDR.meetDays(
   ${T('tFire','flame','Огонёк',fi.n,`<span class="who2"><i class="${fi.me?'ok':''}">${av('me')}${fi.me?`<b>${ic('check','xs')}</b>`:''}</i><i class="${fi.her?'ok':''}">${av('her')}${fi.her?`<b>${ic('check','xs')}</b>`:''}</i><em>${fi.me&&fi.her?'засчитан':fi.me?'ждём':'твой ход'}</em></span>`,'c-orange'+(fi.risk?' risk':''))}
   ${T('tQ2','circle-help','Вопрос дня','',`<span class="qtx">${esc(LDR.q2Text())}</span><span class="qst ${q2.her&&!q2.me?'hot':''}">${q2s}</span>`,'q2 c-violet')}
   ${T('tMeet','calendar-heart','Встреча',md!=null?(md===0?'сегодня':md):'',md!=null?(md===0?'вы увидитесь':plural(md,'день','дня','дней')):'поставь дату','c-pink')}
-  ${T('tMap','map-pin',`Где ${P()}`,geo.dist||'',geo.mode==='off'?'включи, чтобы видеть':geo.pOff===undefined||geo.pOff?`${esc(pn())} пока не делится`:geo.pAgo?'обновлено '+geo.pAgo:'','map c-blue')}
+  ${T('tMap','map-pin',`Где ${P()}`,geo.pState==='on'||geo.pState==='old'?(geo.dist||''):'',locLine(geo),'map c-blue'+(geo.state==='denied'||geo.state==='off'?' hot':''))}
   ${T('tMood','smile','Как ты',myM?esc(myM[1].replace('{a}',g()?'а':'')):'',myM?'сегодня':'отметь одним касанием','mood c-yellow'+(myM?' set':''),myM?`<span class="mtint" style="background:${myM[2]}"></span>`:'')}
   ${g()?cycTile():hc?T('tCyc','droplet','Её цикл',CYC.PH[hc.ph].n,hc.full?`день ${hc.day}`:'сегодня','c-rose cycn'):''}
   ${T('tMom','images','Моменты',ph.length||'',ph.length?'фото':'ваши фото','mom c-green'+(lastPh?' ph':''),lastPh&&lastPh.body&&lastPh.body.thumb?`<span class="tphoto" style="background-image:url(${lastPh.body.thumb})"></span>`:'')}
@@ -357,30 +357,76 @@ function openPeace(){const p=S.ldr.peace||{};const fight=LDR.fighting();const mi
 `);
  const b=$('#pzOk');if(b)b.onclick=()=>{LDR.peace();if(navigator.vibrate)navigator.vibrate([20,40,20]);openPeace()}}
 
-/* карта: точное место обоих, как в Zenly. Открыта — сама обновляется, когда приходит место */
-function openMap(){const v=GEO.view();const err=GEO.G.err;
- if(v.mode==='off'){sheet(`${H('карта','Где вы',`Включи — ${P()} увидит, где ты, а ты — где ${P()}`)}<button class="btn dark" id="locOn">Включить</button>`);
-  $('#locOn').onclick=()=>{if(!navigator.geolocation){toast('Геолокация недоступна');return}GEO.G.err=0;GEO.setMode('exact');openMap()};return}
- const wait=!v.me;const msg=err===1?(PERM.isIOS?'Нет доступа к месту. Настройки → Конфиденциальность → Службы геолокации → Safari (или SofLuv) → «При использовании», потом вернись сюда':'Нет доступа к месту — разреши в настройках браузера')
-  :err?'Не получается определить место. Выйди ближе к окну или включи Wi‑Fi':'Ищем тебя…';
- sheet(`<div class="kk">карта</div><div class="mapw" id="mapW">${wait?`<div class="c mapmsg">${esc(msg)}</div>`:''}</div>
+/* ---------- локация: понятные состояния ---------- */
+const MYLOC={off:['Выключена','Половинка не видит, где ты'],search:['Ищем тебя…','Обычно до 20 секунд'],denied:['Нет доступа','Запрещено в настройках телефона'],weak:['Не находит место','Выйди ближе к окну или включи Wi‑Fi'],on:['Работает','']};
+function herLoc(v){const n=esc(pn());return v.pState==='on'?`обновлено ${v.pAgo}`:v.pState==='old'?`давно: ${v.pAgo}`:v.pState==='denied'?`у ${g()?'него':'неё'} запрещено в телефоне`:v.pState==='off'?'выключил'+(g()?'':'а'):'ещё не включал'+(g()?'':'а')}
+function locLine(v){if(v.state==='denied')return'у тебя нет доступа — нажми';if(v.state==='off')return'включи, чтобы видеть';if(v.pState==='on')return'обновлено '+v.pAgo;return`${esc(pn())}: ${herLoc(v)}`}
+function locOpen(){return !!document.querySelector('#uSheet.on #locS')}
+/* моя локация: что сейчас и что нажать */
+function openLoc(){const st=GEO.state();const v=GEO.view();const [t1,t2]=MYLOC[st];const ios=PERM.isIOS,app=PERM.standalone();
+ const steps=ios?`<ol class="steps"><li>Открой <strong>Настройки</strong> iPhone</li><li><strong>Конфиденциальность и безопасность</strong> → <strong>Службы геолокации</strong> — включи сверху</li><li>Ниже найди <strong>${app?'Сайты Safari':'Сайты Safari'}</strong> → выбери <strong>«При использовании»</strong></li><li>Вернись сюда и нажми «Проверить»</li></ol>`
+  :`<ol class="steps"><li>Нажми на замок слева от адреса сайта</li><li><strong>Разрешения</strong> → <strong>Местоположение</strong> → <strong>Разрешить</strong></li><li>Вернись сюда и нажми «Проверить»</li></ol>`;
+ sheet(`<div class="kk">твоя локация</div><div id="locS" class="locst ${st}"><span class="ld"></span><div><div class="h2">${t1}</div><div class="c">${st==='on'?'обновлено '+v.meAgo+' · видно '+(g()?'ему':'ей'):t2}</div></div></div>
+  ${st==='denied'?steps:''}
+  ${st==='off'?`<button class="btn dark" id="lcOn">${ic('map-pin','sm')}Включить</button>`:st==='denied'?`<button class="btn dark" id="lcRe">Проверить</button>`:st==='weak'?`<button class="btn dark" id="lcRe">Попробовать ещё раз</button>`:''}
+  ${LDR.locAsked()&&st!=='on'?`<div class="tip2 big">${ic('map-pin','sm')}<span>${esc(pn())} просит включить локацию</span></div>`:''}
+  <div class="fine3">Место обновляется, пока приложение открыто</div>
+  ${st!=='off'?'<button class="btn ghost" id="lcOff">Выключить</button>':''}`);
+ const on=$('#lcOn'),re=$('#lcRe'),off=$('#lcOff');
+ if(on)on.onclick=()=>{GEO.request();openLoc()};if(re)re.onclick=()=>{GEO.request();openLoc()};if(off)off.onclick=async()=>{await GEO.setMode('off');openLoc()};
+ if(st==='search'){clearTimeout(openLoc.t);openLoc.t=setTimeout(()=>{if(locOpen()&&GEO.state()==='search')openLoc()},21000)}}
+/* попросить половинку */
+function askLoc(){if(LDR.askLoc())toast(`Попросили ${S.pair.pname?pnDat(S.pair.pname):Pd()} включить локацию`);else toast('Уже попросили — ждём')}
+const pnDat=n=>{n=String(n).trim();if(/[ая]$/i.test(n))return n.slice(0,-1)+(/я$/i.test(n)?'е':'е');if(/[бвгдзклмнпрстфхжшчщц]$/i.test(n))return n+'у';if(/й$/i.test(n))return n.slice(0,-1)+'ю';return n};
+/* карта: точное место обоих. Открыта — сама обновляется, когда приходит место */
+function openMap(keep){if(keep!==true)MAPV=null;const v=GEO.view();const st=v.state;
+ const has=v.me||v.herP;
+ sheet(`<div class="kk">карта</div><div class="mapw" id="mapW">${has?'':`<div class="c mapmsg">${st==='off'?'Включи локацию, чтобы видеть вас на карте':st==='denied'?'Нет доступа к месту — нажми «Включить» ниже':st==='weak'?'Не получается найти место':'Ищем…'}</div>`}</div>
   <div class="kv">${v.dist?`<div><span>${ic('navigation','sm')}Между вами</span><b>${v.dist}</b></div>`:''}
-   <div><span>${ic('map-pin','sm')}${esc(pn())}</span><b>${v.pOff===undefined||v.pOff?'не делится':v.pAgo?'обновлено '+v.pAgo:'—'}</b></div>
-   <div><span>${ic('user-round','sm')}Ты</span><b>${v.me?'обновлено '+v.meAgo:err?'нет доступа':'ищем…'}</b></div></div>
-  ${err?'<button class="btn dark" id="locRe">Попробовать ещё раз</button>':''}<button class="btn ghost" id="locOff">Выключить мою локацию</button>`);
- $('#locOff').onclick=async()=>{await GEO.setMode('off');closeSheet()};const re=$('#locRe');if(re)re.onclick=()=>{GEO.G.err=0;GEO.start();openMap()};
- if(!wait)drawMap($('#mapW'),v)}
+   <div><span>${av('her')}${esc(pn())}</span><b>${herLoc(v)}</b></div>
+   <button class="kvb" id="mMe"><span>${av('me')}Ты</span><b class="${st==='on'?'':'warn'}">${st==='on'?'обновлено '+v.meAgo:MYLOC[st][0]}</b>${ic('chevron-right','sm')}</button></div>
+  ${v.pState!=='on'?`<button class="btn soft" id="mAsk">${ic('map-pin','sm')}Попросить ${S.pair.pname?esc(pnDat(S.pair.pname)):Pd()} включить</button>`:''}
+  ${st==='off'||st==='denied'||st==='weak'?`<button class="btn dark" id="mOn">${st==='off'?'Включить мою локацию':'Разобраться с доступом'}</button>`:''}`);
+ $('#mMe').onclick=openLoc;const ak=$('#mAsk');if(ak)ak.onclick=askLoc;const mo=$('#mOn');if(mo)mo.onclick=()=>{if(st==='off'){GEO.request();openMap(true)}else openLoc()};
+ if(has)drawMap($('#mapW'),v)}
 function mapOpen(){return !!document.querySelector('#uSheet.on #mapW')}
-function drawMap(box,v){const W=box.clientWidth||340,Hh=box.clientHeight||300;const pts=[v.meP&&{p:v.meP,w:'me'},v.herP&&{p:v.herP,w:'her'}].filter(Boolean);
- if(!pts.length){box.innerHTML=`<div class="c" style="display:grid;place-items:center;height:100%">Ищем вас на карте…</div>`;return}
- const X=lng=>(lng+180)/360,Y=lat=>{const s=Math.sin(lat*Math.PI/180);return .5-Math.log((1+s)/(1-s))/(4*Math.PI)};
- const xs=pts.map(o=>X(o.p.lng)),ys=pts.map(o=>Y(o.p.lat));const cx=(Math.min(...xs)+Math.max(...xs))/2,cy=(Math.min(...ys)+Math.max(...ys))/2;
- let z=15;if(pts.length>1){const dx=Math.max(...xs)-Math.min(...xs),dy=Math.max(...ys)-Math.min(...ys);z=Math.floor(Math.log2(Math.min((W-90)/(256*Math.max(dx,1e-9)),(Hh-90)/(256*Math.max(dy,1e-9)))));z=Math.max(1,Math.min(15,z))}
- const N=Math.pow(2,z),px=cx*N*256,py=cy*N*256;const x0=px-W/2,y0=py-Hh/2;let h='';
- for(let tx=Math.floor(x0/256);tx<=Math.floor((x0+W)/256);tx++)for(let ty=Math.floor(y0/256);ty<=Math.floor((y0+Hh)/256);ty++){if(ty<0||ty>=N)continue;const wx=((tx%N)+N)%N;
-  h+=`<img src="https://tile.openstreetmap.org/${z}/${wx}/${ty}.png" style="left:${tx*256-x0}px;top:${ty*256-y0}px" alt="" referrerpolicy="strict-origin-when-cross-origin">`}
- h+=pts.map(o=>`<span class="pin ${o.w}" style="left:${X(o.p.lng)*N*256-x0}px;top:${Y(o.p.lat)*N*256-y0}px">${av(o.w)}</span>`).join('');
- box.innerHTML=h+`<span class="attr">© OpenStreetMap</span>`}
+/* карта: двигается пальцем, щипок и двойной тап — приблизить, кнопки «к ней», «ко мне», +/− */
+let MAPV=null;   // {cx,cy,z} — центр в долях мира и масштаб; живёт, пока открыт шит
+const MX=lng=>(lng+180)/360,MY=lat=>{const s=Math.sin(lat*Math.PI/180);return .5-Math.log((1+s)/(1-s))/(4*Math.PI)};
+function drawMap(box,v){const pts=[v.meP&&{p:v.meP,w:'me'},v.herP&&{p:v.herP,w:'her'}].filter(Boolean);
+ if(!pts.length){box.innerHTML=`<div class="c mapmsg">Ищем вас на карте…</div>`;return}
+ const W=box.clientWidth||340,Hh=box.clientHeight||300;
+ if(!MAPV){const xs=pts.map(o=>MX(o.p.lng)),ys=pts.map(o=>MY(o.p.lat));let z=14;
+  if(pts.length>1){const dx=Math.max(...xs)-Math.min(...xs),dy=Math.max(...ys)-Math.min(...ys);z=Math.floor(Math.log2(Math.min((W-90)/(256*Math.max(dx,1e-9)),(Hh-90)/(256*Math.max(dy,1e-9)))))}
+  MAPV={cx:(Math.min(...xs)+Math.max(...xs))/2,cy:(Math.min(...ys)+Math.max(...ys))/2,z:Math.max(1,Math.min(18,z))}}
+ box.innerHTML=`<div class="mt"></div><div class="mctl"><button data-z="1">${ic('plus')}</button><button data-z="-1">${ic('minus')}</button></div>
+  <div class="mgo">${v.herP?`<button data-go="her">${av('her')}<span>${esc(pn())}</span></button>`:''}${v.meP?`<button data-go="me">${av('me')}<span>Я</span></button>`:''}</div><span class="attr">© OpenStreetMap</span>`;
+ const L=box.querySelector('.mt');
+ const paint=()=>{const {z}=MAPV;const N=Math.pow(2,z),x0=MAPV.cx*N*256-W/2,y0=MAPV.cy*N*256-Hh/2;let h='';
+  for(let tx=Math.floor(x0/256);tx<=Math.floor((x0+W)/256);tx++)for(let ty=Math.floor(y0/256);ty<=Math.floor((y0+Hh)/256);ty++){if(ty<0||ty>=N)continue;const wx=((tx%N)+N)%N;
+   h+=`<img src="https://tile.openstreetmap.org/${z}/${wx}/${ty}.png" style="left:${tx*256-x0}px;top:${ty*256-y0}px" alt="" draggable="false">`}
+  h+=pts.map(o=>`<span class="pin ${o.w}" style="left:${MX(o.p.lng)*N*256-x0}px;top:${MY(o.p.lat)*N*256-y0}px">${av(o.w)}</span>`).join('');L.innerHTML=h;L.style.transform='';L.querySelectorAll('img').forEach(i=>i.onerror=()=>{i.style.visibility='hidden'})};
+ const zoomAt=(dz,fx,fy)=>{const nz=Math.max(1,Math.min(18,MAPV.z+dz));if(nz===MAPV.z)return;const N=Math.pow(2,MAPV.z)*256;
+  // точка под пальцем остаётся на месте
+  const wx=MAPV.cx+(fx-W/2)/N,wy=MAPV.cy+(fy-Hh/2)/N;const k=Math.pow(2,nz-MAPV.z);MAPV.cx=wx-(wx-MAPV.cx)/k;MAPV.cy=wy-(wy-MAPV.cy)/k;MAPV.z=nz;paint()};
+ paint();
+ box.querySelectorAll('[data-z]').forEach(b=>b.onclick=e=>{e.stopPropagation();zoomAt(+b.dataset.z,W/2,Hh/2)});
+ box.querySelectorAll('[data-go]').forEach(b=>b.onclick=e=>{e.stopPropagation();const o=pts.find(q=>q.w===b.dataset.go);MAPV.cx=MX(o.p.lng);MAPV.cy=MY(o.p.lat);MAPV.z=Math.max(MAPV.z,15);paint()});
+ // жесты: один палец — двигать, два — щипок
+ const P=new Map();let start=null,lastTap=0;
+ box.onpointerdown=e=>{if(e.target.closest('button'))return;box.setPointerCapture(e.pointerId);P.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  const r=box.getBoundingClientRect();
+  if(P.size===1){const now=Date.now();if(now-lastTap<300){zoomAt(1,e.clientX-r.left,e.clientY-r.top);lastTap=0;return}lastTap=now}
+  const ps=[...P.values()];start={cx:MAPV.cx,cy:MAPV.cy,x:ps.reduce((a,p)=>a+p.x,0)/ps.length,y:ps.reduce((a,p)=>a+p.y,0)/ps.length,d:ps.length>1?Math.hypot(ps[0].x-ps[1].x,ps[0].y-ps[1].y):0,scale:1}};
+ box.onpointermove=e=>{if(!P.has(e.pointerId)||!start)return;P.set(e.pointerId,{x:e.clientX,y:e.clientY});const ps=[...P.values()];
+  const mx=ps.reduce((a,p)=>a+p.x,0)/ps.length,my=ps.reduce((a,p)=>a+p.y,0)/ps.length;const N=Math.pow(2,MAPV.z)*256;
+  if(ps.length>1&&start.d){const sc=Math.hypot(ps[0].x-ps[1].x,ps[0].y-ps[1].y)/start.d;start.scale=sc;L.style.transform=`scale(${sc})`;L.style.transformOrigin=`${W/2}px ${Hh/2}px`;return}
+  MAPV.cx=start.cx-(mx-start.x)/N;MAPV.cy=Math.max(0,Math.min(1,start.cy-(my-start.y)/N));L.style.transform=`translate(${mx-start.x}px,${my-start.y}px)`};
+ const up=e=>{if(!P.has(e.pointerId))return;P.delete(e.pointerId);if(!start)return;
+  if(start.scale!==1&&start.d){const dz=Math.round(Math.log2(start.scale));start=null;L.style.transform='';if(dz)zoomAt(dz,W/2,Hh/2);else paint();return}
+  if(!P.size){start=null;paint()}};
+ box.onpointerup=up;box.onpointercancel=up;
+ box.onwheel=e=>{e.preventDefault();const r=box.getBoundingClientRect();zoomAt(e.deltaY<0?1:-1,e.clientX-r.left,e.clientY-r.top)}}
 
 /* настройки */
 function openSettings(){const linked=S.pair.linked;
@@ -391,12 +437,12 @@ function openSettings(){const linked=S.pair.linked;
   <div class="segx" id="shSeg">${[['full','Всё'],['phase','Только фазу'],['none','Ничего']].map(([k,n])=>`<button data-s="${k}" class="${CYC.C.share===k?'on':''}">${n}</button>`).join('')}</div>
   ${!(CYC.info()&&CYC.info().auto)?`<div class="row2"><label class="field"><span class="lbl">Цикл, дней</span><input id="cyL" inputmode="numeric" value="${CYC.C.len}"></label><label class="field"><span class="lbl">Месячные, дней</span><input id="cyP" inputmode="numeric" value="${CYC.C.per}"></label></div>`:''}`:''}
   <div class="lst">
+   <button id="sLoc"><i>${ic('map-pin','sm')}</i><span>Локация</span><em class="${GEO.state()==='on'?'':'warn'}">${MYLOC[GEO.state()][0]}</em>${ic('chevron-right','sm')}</button>
    ${CLOUD.on?`<button id="sPush"><i>${ic('bell','sm')}</i><span>Включить уведомления</span>${ic('chevron-right','sm')}</button><button id="sTest"><i>${ic('bell','sm')}</i><span>Проверить уведомление</span>${ic('chevron-right','sm')}</button>`:''}
    <a class="lnk" href="legal.html" target="_blank"><i>${ic('file-text','sm')}</i><span>Правила и конфиденциальность</span>${ic('chevron-right','sm')}</a>
    <button id="sTour"><i>${ic('circle-help','sm')}</i><span>Показать обучение</span>${ic('chevron-right','sm')}</button>
-   ${linked?`<button id="sInv"><i>${ic('qr-code','sm')}</i><span>Приглашение и код пары</span>${ic('chevron-right','sm')}</button>`:''}
+   ${linked?`<button id="sInv"><i>${ic('qr-code','sm')}</i><span>Код пары</span>${ic('chevron-right','sm')}</button>`:''}
    ${S.pet.final?`<button id="sRen"><i>${ic('pencil','sm')}</i><span>Переименовать малыша</span>${ic('chevron-right','sm')}</button>`:''}
-   ${CLOUD.on?`<button id="sSec"><i>${ic('key-round','sm')}</i><span>Секрет пары</span>${ic('chevron-right','sm')}</button>`:''}
    ${linked?`<button id="sLeave" class="red"><i>${ic('x','sm')}</i><span>Разорвать пару</span></button>`:''}
    ${CLOUD.on?`<button id="sOut"><i>${ic('log-out','sm')}</i><span>Выйти</span></button><button id="sDel" class="red"><i>${ic('trash-2','sm')}</i><span>Удалить аккаунт и все данные</span></button>`:`<button id="sReset" class="red"><i>${ic('trash-2','sm')}</i><span>Начать заново · демо</span></button>`}
   </div>`);
@@ -404,8 +450,8 @@ function openSettings(){const linked=S.pair.linked;
  $$('#shSeg button').forEach(b=>b.onclick=()=>{CYC.setCfg({share:b.dataset.s});$$('#shSeg button').forEach(x=>x.classList.toggle('on',x===b))});
  {const cl=$('#cyL'),cp=$('#cyP');if(cl){const sv2=()=>CYC.setCfg({len:Math.min(45,Math.max(20,+cl.value||28)),per:Math.min(10,Math.max(2,+cp.value||5))});cl.onchange=sv2;cp.onchange=sv2}}
  const on=(id,f)=>{const e=$(id);if(e)e.onclick=f};
- on('#sPush',()=>PERM.askPush(true));on('#sTest',()=>PERM.testPush());on('#sTour',()=>{closeSheet();tab('home');setTimeout(()=>TOUR.start(true),400)});
- on('#sInv',openInvite);on('#sSec',openSecret);on('#sRen',()=>{sheet(`${H('имя малыша','Новое имя',linked?`${esc(pn())} увидит и предложит своё или согласится`:'')}<label class="field"><input id="rnI" maxlength="14" placeholder="${esc(S.pet.name||'')}"></label><button class="btn dark" id="rnOk">Предложить</button>`);
+ on('#sLoc',openLoc);on('#sPush',()=>PERM.askPush(true));on('#sTest',()=>PERM.testPush());on('#sTour',()=>{closeSheet();tab('home');setTimeout(()=>TOUR.start(true),400)});
+ on('#sInv',openInvite);on('#sRen',()=>{sheet(`${H('имя малыша','Новое имя',linked?`${esc(pn())} увидит и предложит своё или согласится`:'')}<label class="field"><input id="rnI" maxlength="14" placeholder="${esc(S.pet.name||'')}"></label><button class="btn dark" id="rnOk">Предложить</button>`);
   $('#rnOk').onclick=()=>{const v=$('#rnI').value.trim();if(!v)return;NAME.propose(v);closeSheet()}});
  const confirm2=(id,title,sub,btn,fn)=>on(id,()=>{sheet(`${H('осторожно',title,sub)}<button class="btn dark" id="cfOk" style="background:#D9344F">${btn}</button><button class="btn ghost" id="cfNo">Отмена</button>`);
   $('#cfNo').onclick=closeSheet;$('#cfOk').onclick=async()=>{const b=$('#cfOk');b.disabled=true;b.textContent='Секунду…';try{await fn()}catch(e){b.disabled=false;b.textContent=btn;toast('Не получилось: '+String(e&&e.message||e).slice(0,80))}}});
@@ -421,23 +467,22 @@ async function openInvite(){const pw=Pg();
   <div class="code"><div><div class="k">Твой код</div><div class="v">${S.pair.code}</div></div><button class="cp" id="uCp">${ic('share-2','sm')}</button></div>
   ${S.pair.linked?'':`<button class="btn dark" id="uDemoL">Соединить с демо-половинкой</button>`}`);
   $('#uCp').onclick=()=>shareText(`Давай растить малыша вместе в SofLuv. Мой код: ${S.pair.code}`);const dl=$('#uDemoL');if(dl)dl.onclick=()=>{closeSheet();demoLink()};return}
- sheet(`${H('пара',S.pair.linked?'Приглашение':'Позови '+pw,S.pair.linked?`Нужно, если ${P()} войдёт с нового телефона`:`Пусть откроет ссылку или наведёт камеру на код`)}
+ sheet(`${H('пара',S.pair.linked?'Код пары':'Позови '+pw,S.pair.linked?'':`Отправь ссылку или покажи QR`)}
   <div class="qr" id="qr2">${SK(1,180)}</div>
-  <button class="code" id="invCode"><div><div class="k">Код приглашения · скопировать</div><div class="v" id="invCv">…</div></div>${ic('copy','sm')}</button>
+  <button class="code" id="invCode"><div><div class="k">Код · скопировать</div><div class="v" id="invCv">…</div></div>${ic('copy','sm')}</button>
   <button class="btn dark" id="invSh">${ic('share-2')}Отправить ссылку</button>`);
- let sec=await SEC.secret(),cp=CLOUD.couple();
- if(!cp||!sec){try{await CLOUD.ensureCouple()}catch(e){$('#qr2').innerHTML=`<div class="c">Не получилось: ${esc(String(e&&e.message||e))}</div>`;return}sec=await SEC.secret();cp=CLOUD.couple()}
- if(!cp||!sec){$('#qr2').innerHTML=`<div class="c">Пара не найдена. Закрой и открой приложение</div>`;return}
- const link=CLOUD.inviteLink(cp.code,sec);
+ let cp=CLOUD.couple();if(!cp){try{await CLOUD.ensureCouple();cp=CLOUD.couple()}catch(e){$('#qr2').innerHTML=`<div class="c">Не получилось: ${esc(String(e&&e.message||e))}</div>`;return}}
+ if(!cp){$('#qr2').innerHTML=`<div class="c">Пара не найдена. Закрой и открой приложение</div>`;return}
+ const link=CLOUD.inviteLink(cp.code);
  try{const q=qrcode(0,'M');q.addData(link);q.make();$('#qr2').innerHTML=q.createSvgTag({cellSize:4,margin:0,scalable:true})}catch(e){$('#qr2').innerHTML=''}
- const full=cp.code+sec;$('#invCv').textContent=cp.code.slice(0,4)+'-'+cp.code.slice(4)+' · ••••';
- $('#invCode').onclick=async()=>{try{await navigator.clipboard.writeText(full);toast('Скопировано — вставь половинке в «У меня есть приглашение»')}catch(e){}};
- $('#invSh').onclick=()=>shareText(`Давай растить малыша вместе в SofLuv. Открой ссылку: ${link}`,link)}
+ $('#invCv').textContent=cp.code.slice(0,4)+'-'+cp.code.slice(4);
+ $('#invCode').onclick=async()=>{try{await navigator.clipboard.writeText(cp.code);toast('Код скопирован')}catch(e){}};
+ $('#invSh').onclick=()=>shareText(`Давай растить малыша вместе в SofLuv: ${link}`,link)}
 function openJoin(){if(!CLOUD.on)return openInvite();
- sheet(`${H('пара','Приглашение',`Вставь ссылку от половинки. Малыш станет общим — тем, что у ${g()?'него':'неё'}`)}
-  <label class="field"><input id="jI" autocapitalize="characters" autocomplete="off" placeholder="Ссылка или код приглашения"></label><button class="btn dark" id="jGo">Соединить</button>`);
- $('#jGo').onclick=async()=>{const inv=CLOUD.parseInvite($('#jI').value);if(!inv){toast('Это не похоже на приглашение');return}const b=$('#jGo');b.disabled=true;b.textContent='Соединяем…';
-  try{localStorage.setItem('sofluv-inv','#j='+inv.code+'.'+inv.secret)}catch(e){}await CLOUD.ensureCouple();closeSheet();
+ sheet(`${H('пара','Приглашение',`Код из 8 знаков или ссылка от половинки. Малыш станет общим — тем, что у ${g()?'него':'неё'}`)}
+  <label class="field"><input id="jI" autocapitalize="characters" autocomplete="off" placeholder="ABCD-2345 или ссылка"></label><button class="btn dark" id="jGo">Соединить</button>`);
+ $('#jGo').onclick=async()=>{const inv=CLOUD.parseInvite($('#jI').value);if(!inv){toast('Нужен код из 8 знаков, например ABCD-2345');return}const b=$('#jGo');b.disabled=true;b.textContent='Соединяем…';
+  try{localStorage.setItem('sofluv-inv','#j='+inv.code+(inv.secret?'.'+inv.secret:''))}catch(e){}await CLOUD.ensureCouple();closeSheet();
   if(S.pair.linked){M.v0-=.6;impulse3(.5,.8);const st=nextStage();if(st!=='home'){tab('home');setStage(st)}else render()}else{b.disabled=false;b.textContent='Соединить'}}}
 async function shareText(t,l){try{if(navigator.share)await navigator.share({text:t});else{await navigator.clipboard.writeText(l||t);toast('Скопировано')}}catch(e){}}
 /* демо-половинка: чтобы было видно, как всё работает вдвоём */
@@ -468,5 +513,5 @@ function reset(){D2={dreams:[],cards:{me:{},her:{}}};try{localStorage.removeItem
 function setCard(w,c){const old=JSON.stringify(D2.cards[w]);D2.cards[w]=Object.assign({},c);sv();if(old!==JSON.stringify(D2.cards[w])&&window.TAB==='us')render()}
 function answer(k,v){D2.cards.me[k]=v;sv();CLOUD.saveCard(D2.cards.me)}
 return{render,reset,sheet,close:closeSheet,go,cards:()=>D2.cards,setCard,answer,fields:()=>fieldsFor('me'),demoLink,openInvite,openJoin,openMood,syncDreams,
- mapOpen,pickPhoto,openHer,openHerNow,openQ2,openPeace,openChat,openCare,openMap,unread,chatOpen,chatAdd,refreshFeed};})();
+ openLoc,locOpen,mapOpen,pickPhoto,openHer,openHerNow,openQ2,openPeace,openChat,openCare,openMap,unread,chatOpen,chatAdd,refreshFeed};})();
 window.US=US;

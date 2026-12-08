@@ -51,6 +51,7 @@ function incoming(box){if(!box||!box.type)return false;if(box.type==='cycle')ret
  if(box.type==='mood'){D.mood[k]=Object.assign(D.mood[k]||{},{her:box.v});save();return true}
  if(box.type==='q2'){D.q2[k]=Object.assign(D.q2[k]||{},{her:box.a,qid:box.qid});save();return true}
  if(box.type==='peace'){D.peace.her=Date.now();D.peace.done=0;save();check();return true}
+ if(box.type==='locask'){D.locAsk=box.t||Date.now();save();return true}   // половинка просит включить локацию
  return false}
 /* ---------- «сейчас у неё»: время, погода, расстояние ---------- */
 const WXN={0:'ясно',1:'снег',2:'дождь',5:'облачно',6:'туман',7:'гроза',8:'солнце'};
@@ -60,5 +61,8 @@ function herNow(){const p=window.CLOUD&&CLOUD.partner&&CLOUD.partner();const o={
  const w=WXR[1];if(w&&w.temp!=null){o.wx=((WXN[w.t]||'')+' '+(w.temp>0?'+':'')+Math.round(w.temp)+'°').trim();o.wxName=WXN[w.t]||''}
  if(window.GEO){const v=GEO.view();if(v.dist)o.dist=v.dist}
  return o}
-return{MOODS,CARE,setMood,moodToday,q2Text,answerQ2,q2Today,setMeet,meetDays,peace,fighting,incoming,herNow,fill,WXN,WXE,dayKey};})();
+/* попросить половинку включить локацию — не чаще раза в 3 часа */
+function askLoc(){if(D.locAskSent&&Date.now()-D.locAskSent<3*36e5)return false;D.locAskSent=Date.now();save();send({type:'locask',t:Date.now()});return true}
+const locAsked=()=>!!D.locAsk&&Date.now()-D.locAsk<864e5;
+return{askLoc,locAsked,MOODS,CARE,setMood,moodToday,q2Text,answerQ2,q2Today,setMeet,meetDays,peace,fighting,incoming,herNow,fill,WXN,WXE,dayKey};})();
 window.LDR=LDR;
