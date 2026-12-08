@@ -652,8 +652,11 @@ let KEY=null,CID='';
 /* из секрета и id пары — ключ. id пары — соль: один секрет не даст ключ другой пары */
 async function derive(secret,coupleId){const raw=await crypto.subtle.importKey('raw',te.encode(normSecret(secret)),'HKDF',false,['deriveKey']);
  return crypto.subtle.deriveKey({name:'HKDF',hash:'SHA-256',salt:te.encode('sofluv:'+coupleId),info:te.encode('sofluv-e2e-v1')},raw,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
-async function setup(secret,coupleId){KEY=await derive(secret,coupleId);CID=coupleId;await put('key',KEY);await put('cid',coupleId);await put('secret',normSecret(secret));return true}
-async function load(){if(!ok())return false;try{KEY=await get('key')||null;CID=await get('cid')||'';return !!KEY}catch(e){return false}}
+async function setup(secret,coupleId){KEY=await derive(secret,coupleId);CID=coupleId;
+ await put('cid',coupleId);await put('secret',normSecret(secret));
+ try{await put('key',KEY)}catch(e){}   // некоторые браузеры не хранят ключ как объект — тогда выводим его из секрета при каждом входе
+ return true}
+async function load(){if(!ok())return false;try{CID=await get('cid')||'';KEY=null;try{KEY=await get('key')||null}catch(e){}if(!KEY){const s=await get('secret');if(s&&CID)KEY=await derive(s,CID)}return !!KEY}catch(e){return false}}
 async function secret(){try{return await get('secret')||''}catch(e){return''}}
 async function forget(){KEY=null;CID='';try{await del('key');await del('cid');await del('secret')}catch(e){}}
 /* шифр: AES-GCM, случайный IV 96 бит на каждое сообщение, id пары — доп. данные (AAD) */
@@ -699,7 +702,9 @@ async function createPair(since){const code=SEC.code(8),secret=SEC.newSecret();
 async function joinPair(inv){const {data:cid,error}=await sb.rpc('join_couple',{p_code:inv.code});if(error)throw error;if(!cid)throw new Error('Код не подошёл или пара уже полная');
  await SEC.setup(inv.secret,cid);await loadCouple();return cid}
 async function loadCouple(){const {data,error}=await sb.from('couples').select('*').or(`a.eq.${me.id},b.eq.${me.id}`).order('created_at',{ascending:false}).limit(1);
- if(error)throw error;cp=data&&data[0]||null;if(cp){await SEC.load();apply(cp);await loadPartner();await loadToday();subscribe()}return cp}
+ if(error)throw error;cp=data&&data[0]||null;if(cp){await SEC.load();
+  // пара есть, а ключа на телефоне нет и половинки ещё нет — спокойно заводим новый секрет (шифровать пока было нечего)
+  if(!(await SEC.secret())&&!cp.b){try{await SEC.setup(SEC.newSecret(),cp.id)}catch(e){}}apply(cp);await loadPartner();await loadToday();subscribe()}return cp}
 /* ---------- применяем строку пары к локальному состоянию ---------- */
 function apply(row){if(!row)return;cp=row;
  const lifeT=Date.parse(row.life_at);S.life=Object.assign({},row.life,{t:lifeT});if(window.LIFE){Object.assign(LIFE.L,S.life);LIFE.tick()}
@@ -1494,10 +1499,10 @@ $('#helloGo').onclick=async()=>{S.me.name=inName.value.trim();S.me.email=inEmail
  if(!CLOUD.on){setStage(nextStage());return}
  if(CLOUD.me()){const b=$('#helloGo');b.disabled=true;try{await CLOUD.ensureCouple();await CLOUD.saveName(S.me.name).catch(()=>{})}catch(e){}b.disabled=false;setStage(nextStage());return}  // уже вошёл по ссылке из письма
  const b=$('#helloGo');b.disabled=true;b.textContent='Отправляем…';try{await sendOtp();setStage('code')}catch(e){}b.textContent='Дальше';chkHello()};
-const inOtp=$('#inOtp');inOtp.oninput=()=>{inOtp.value=inOtp.value.replace(/\D/g,'').slice(0,8);$('#otpGo').disabled=inOtp.value.length<6};
+const inOtp=$('#inOtp');inOtp.oninput=()=>{inOtp.value=inOtp.value.replace(/\D/g,'').slice(0,8);$('#otpGo').disabled=inOtp.value.length<6&&!CLOUD.me()};
 $('#otpGo').onclick=async()=>{const b=$('#otpGo');b.disabled=true;b.textContent='Проверяем…';
- try{await CLOUD.verify(S.me.email,inOtp.value)}catch(e){const m=String(e&&e.message||e);toast(/expired|invalid/i.test(m)?'Код не подошёл или устарел — возьми из последнего письма':/rate|many/i.test(m)?'Слишком много попыток — подожди минуту':'Не вошли: '+m.slice(0,70));inOtp.value='';b.textContent='Войти';return}
- b.textContent='Входим…';try{await CLOUD.ensureCouple();await CLOUD.saveName(S.me.name).catch(()=>{});await CLOUD.saveBasics().catch(()=>{})}catch(e){toast('Вошли, но пара не создалась: '+String(e&&e.message||e).slice(0,60));b.textContent='Войти';b.disabled=false;return}
+ if(!CLOUD.me())try{await CLOUD.verify(S.me.email,inOtp.value)}catch(e){const m=String(e&&e.message||e);toast(/expired|invalid/i.test(m)?'Код не подошёл или устарел — возьми из последнего письма':/rate|many/i.test(m)?'Слишком много попыток — подожди минуту':'Не вошли: '+m.slice(0,70));inOtp.value='';b.textContent='Войти';return}
+ b.textContent='Входим…';try{await CLOUD.ensureCouple();await CLOUD.saveName(S.me.name).catch(()=>{});await CLOUD.saveBasics().catch(()=>{})}catch(e){toast('Вошли, но пара не создалась: '+String(e&&e.message||e).slice(0,120)+'. Нажми «Войти» ещё раз');b.textContent='Войти';b.disabled=false;return}
  b.textContent='Войти';setStage(nextStage())};
 $('#otpAgain').onclick=async()=>{if(Date.now()-otpWait<60000){toast('Можно через минуту');return}try{await sendOtp();toast('Отправили новый код')}catch(e){}};
 
