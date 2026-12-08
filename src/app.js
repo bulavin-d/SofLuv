@@ -63,7 +63,8 @@ if(!S.sky)S.sky=S.me&&S.me.g==='f'?[skyFor('f'),skyFor('m')]:[skyFor('m'),skyFor
 if(!S.wd)S.wd={own:{},log:[]};
 if(!EYES[S.look.esh])S.look.esh='shine';if(!S.look.v5){S.look.v5=1;if(S.look.esh==='visor')S.look.esh='shine'}
 if(!S.look.v7){S.look.v7=1;S.sky.forEach(x=>{x.pal='auto'})}
-if(!MATS[S.look.mat])S.look.mat='fog';if(S.look.head==='flower')S.look.head='bud';if(!HEAD[S.look.head])S.look.head='none';if(!NECK[S.look.neck])S.look.neck='none';S.sky.forEach(x=>{if(!WX[x.wx]||(!S.look.v8&&x.wx==='none'))x.wx='auto'});S.look.v8=1;if(!S.look.neck)S.look.neck='none';if(!HEAD[S.look.head])S.look.head='none';if(!GCOL[S.look.col])S.look.col='auto';
+if(!MATS[S.look.mat])S.look.mat='fog';S.look.head='none';S.look.neck='none';  /* голова и шея убраны: смотрелись криво */
+if(!NECK[S.look.neck])S.look.neck='none';S.sky.forEach(x=>{if(!WX[x.wx]||(!S.look.v8&&x.wx==='none'))x.wx='auto'});S.look.v8=1;if(!S.look.neck)S.look.neck='none';if(!HEAD[S.look.head])S.look.head='none';if(!GCOL[S.look.col])S.look.col='auto';
 if(!S.egg)S.egg={day:'',me:0,her:0};
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 if(!S.pair.code){S.pair.code='LUV·'+String(1000+Math.floor(Math.random()*9000));}

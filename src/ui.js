@@ -30,14 +30,14 @@ function nextStage(){if(CLOUD.on&&!CLOUD.me())return'hello';
 /* ---------- привет: имя + почта (вход кодом из письма — бесплатно в Supabase) ---------- */
 const inName=$('#inName'),inEmail=$('#inEmail');
 inName.value=S.me.name||'';inEmail.value=S.me.email||'';
-if(!CLOUD.on){$('#emailF').classList.add('hide');$('#helloFine span').textContent='Демо-режим: сервер не подключён, всё хранится только на этом телефоне.'}
+if(!CLOUD.on){$('#emailF').classList.add('hide');}
 const emailOk=v=>/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
 const chkHello=()=>{if(CLOUD.on)$('#emailF').classList.toggle('hide',!!CLOUD.me());$('#helloGo').disabled=inName.value.trim().length<1||(CLOUD.on&&!CLOUD.me()&&!emailOk(inEmail.value.trim()))};
 inName.oninput=chkHello;inEmail.oninput=chkHello;chkHello();
 let otpWait=0;
-async function sendOtp(){const e=inEmail.value.trim();$('#codeS').textContent=`Отправили письмо на ${e}. Введи код из него — или просто нажми в письме на кнопку входа. Проверь «Спам».`;
+async function sendOtp(){const e=inEmail.value.trim();$('#codeS').textContent=`Отправили код на ${e}. Если нет — загляни в «Спам»`;
  try{await CLOUD.sendCode(e);otpWait=Date.now()}catch(err){toast(/rate/i.test(err.message)?'Слишком часто — подожди минуту':'Не получилось отправить код');throw err}}
-$('#helloGo').onclick=async()=>{S.me.name=inName.value.trim();S.me.email=inEmail.value.trim()||S.me.email;document.activeElement.blur();M.v0-=.3;save();
+$('#helloGo').onclick=async()=>{S.terms=2;S.me.name=inName.value.trim();S.me.email=inEmail.value.trim()||S.me.email;document.activeElement.blur();M.v0-=.3;save();
  if(!CLOUD.on){setStage(nextStage());return}
  if(CLOUD.me()){const b=$('#helloGo');b.disabled=true;try{await CLOUD.ensureCouple();await CLOUD.saveName(S.me.name).catch(()=>{})}catch(e){}b.disabled=false;setStage(nextStage());return}  // уже вошёл по ссылке из письма
  const b=$('#helloGo');b.disabled=true;b.textContent='Отправляем…';try{await sendOtp();setStage('code')}catch(e){}b.textContent='Дальше';chkHello()};
@@ -80,7 +80,7 @@ function showQ(){const q=QS[QI];qLock=false;
  q.o.forEach((o,i)=>{const orb=ORB[i];orb.c=hex(o[3]);orb.x=orb.bx=sl[i][0]*ASP*1.02;orb.y=orb.by=sl[i][1];orb.r=.001;orb.rt=q.o.length>3?.17:.19;orb.at=1;orb.fly=0;orb.bornAt=NOW+.25+i*.12;
   const b=document.createElement('button');b.className='word in';b.style.animationDelay=(.3+i*.12)+'s';b.innerHTML=o[1]+(o[2]?`<small>${o[2]}</small>`:'');b.onclick=()=>pick(i);W2.appendChild(b);orb.el=b;});
  for(let i=q.o.length;i<5;i++){ORB[i].at=0;ORB[i].el=null}
- $('#thint').style.opacity=QI===0?1:0;}
+ }
 function pick(i){if(qLock)return;qLock=true;const q=QS[QI],o=q.o[i];S.ans[q.k]=o[0];
  ORB.forEach((orb,k)=>{if(orb.el)orb.el.classList.add('gone');if(k!==i)orb.at=0});
  flyOrb(i,()=>{ // материя впитывает ответ
@@ -160,15 +160,18 @@ $('#nameGo').onclick=()=>nameDone($('#inPet').value);
 $('#nmHer').onclick=()=>nameDone(S.pet.prop.her);
 /* ---------- главный экран ---------- */
 function daysTogether(){const d=S.pair.since?new Date(S.pair.since):new Date(Date.now()-214*864e5);return Math.max(1,Math.floor((Date.now()-d)/864e5))}
+/* «Алина» → «Алины», «Даниил» → «Даниила»: родительный падеж для подписи «в гостях у …» */
+function pnGen(n){n=String(n).trim();if(/[ая]$/i.test(n))return n.slice(0,-1)+(/[гкхжчшщ]а$/i.test(n)||/я$/i.test(n)?'и':'ы');if(/й$/i.test(n))return n.slice(0,-1)+'я';if(/ь$/i.test(n))return n.slice(0,-1)+'я';if(/[бвгдзклмнпрстфхжшчщц]$/i.test(n))return n+'а';return n}
 function updHud(){if(OB.stage!=='home')return;const v=CAM.view!==undefined?CAM.view:M.room;
  const st=M.room!==v?'пусто':M.mode==='sleep'?'спит':M.mode==='yawn'?'засыпает':M.mode==='waking'?'просыпается':(LIFE.L.food<.35?'голодный':LIFE.L.clean<.35?'испачкался':LIFE.L.love<.3?'скучает по ласке':LIFE.W.on?'купается':'всё хорошо');
- {const hn=window.LDR?LDR.herNow():{};const P=S.me.g==='f'?'у него':'у неё';const pts=[hn.time&&hn.tzDiff?P+' '+hn.time:'',hn.wx?(hn.time&&hn.tzDiff?'':P+' ')+hn.wx:'',hn.dist?'между вами '+hn.dist:''].filter(Boolean);$('#herS').textContent=pts.join(' · ');}
- $('#petN').textContent=S.pet.name||'Малыш';$('#petN').classList.toggle('vote',!!(S.pet.name&&!S.pet.final&&S.pair.linked));$('#roomS').textContent=(v===0?'у тебя':(S.me.g==='f'?'у него':'у неё'))+' · '+st;
+ {const hn=window.LDR?LDR.herNow():{};const P=S.me.g==='f'?'у него':'у неё';const pts=[hn.time&&hn.tzDiff?P+' '+hn.time:'',hn.wx?(hn.time&&hn.tzDiff?'':P+' ')+hn.wx:'',hn.dist?'между вами '+hn.dist:''].filter(Boolean);$('#herS').textContent='';}
+ $('#petN').textContent=S.pet.name||'Малыш';$('#petN').classList.toggle('vote',!!(S.pet.name&&!S.pet.final&&S.pair.linked));{const pn=S.pair.pname||(S.me.g==='f'?'него':'неё');const where=M.room===0?(S.pair.linked?'дома у тебя':'с тобой'):'в гостях у '+(S.pair.pname?pnGen(S.pair.pname):pn);
+  const nd2=M.mode==='sleep'?'спит':LIFE.L.food<.35?'хочет есть':LIFE.L.clean<.35?'пора помыть':LIFE.L.love<.3?'хочет ласки':'';$('#roomS').textContent=where+(nd2?' · '+nd2:'')}
  const fi=MECH.streakInfo();const F=$('#fire');$('#fireN').textContent=fi.n;$('#fireT').textContent=fi.risk?''+fi.left:'';F.className='fire t'+fi.tier+(fi.done?' on':'')+(fi.risk?' risk':'');
  const nd=LIFE.need();$('#aFeed').classList.toggle('nd',LIFE.L.food<.35);$('#aWash').classList.toggle('nd',LIFE.L.clean<.35);$('#aSleep').classList.toggle('nd',LIFE.L.energy<.2&&M.mode==='idle');
  $('#sleepT').textContent=M.mode==='sleep'?'Разбудить':M.mode==='yawn'?'Засыпает…':M.mode==='waking'?'Просыпается…':'Уложить';$('#goT').textContent=M.room===1?'Домой':'В гости';
  document.body.classList.toggle('dk',S.sky[v].pal==='night');}
-$('#aFeed').onclick=feed;$('#aSleep').onclick=sleep;$('#aWash').onclick=()=>LIFE.startWash();$('#bub').onclick=()=>LIFE.bubTap();$('#fire').onclick=()=>{tab('us');if(window.US)US.go('pair')};$('#aGo').onclick=()=>{goVisit();CAM.view=undefined;};
+$('#aFeed').onclick=feed;$('#aSleep').onclick=sleep;$('#aWash').onclick=()=>LIFE.startWash();$('#bub').onclick=()=>LIFE.bubTap();$('#fire').onclick=()=>{if(window.US)US.openCare()};$('#aGo').onclick=()=>{goVisit();CAM.view=undefined;};
 
 /* табы */
 window.TAB='home';
@@ -187,7 +190,7 @@ const PIC={auto:'<circle cx="12" cy="12" r="7.5"/><path d="M12 4.5v15M4.5 12h15"
  snow:'<path d="M12 4v16M5 8l14 8M19 8L5 16"/>',rain:'<path d="M8 4l-2 6M14 4l-2 6M11 12l-2 6M17 12l-2 6"/>',petals:'<ellipse cx="8" cy="8" rx="3" ry="1.6" transform="rotate(-30 8 8)"/><ellipse cx="16" cy="14" rx="3" ry="1.6" transform="rotate(25 16 14)"/>',
  sparks:'<path d="M12 4v5M9.5 6.5h5M17 13v4M15 15h4M7 14v5M4.5 16.5h5"/>'};
 const SHEETS={
- look:[['mat','Эффект'],['col','Цвет'],['esh','Глаза'],['head','Голова'],['neck','Шея']],
+ look:[['mat','Эффект'],['col','Цвет'],['esh','Глаза']],
  room:[['pal','Цвет'],['wx','Погода']]};
 let SEG={look:'mat',room:'pal'};let TRY=null;
 function moveLens(anim){const b=$(`#nav button[data-t="${window.TAB||'home'}"]`),L=$('#lens');if(!b||!L)return;L.style.transform=`translateX(${b.offsetLeft}px)`;L.style.width=b.offsetWidth+'px';if(anim){L.classList.remove('mv');void L.offsetWidth;L.classList.add('mv')}}
@@ -206,15 +209,15 @@ function whoGave(c,k){const w=S.wd.own[ownKey(c,k)];return w==='me'?'от теб
 function setLookVal(c,k){if(c==='wx'||c==='cv')S.sky[0][c]=k;else S.look[c]=k}
 function getLookVal(c){return c==='wx'||c==='cv'?S.sky[0][c]:S.look[c]}
 function endTry(){if(TRY){setLookVal(TRY.c,TRY.prev);TRY=null;save()}$('#buy')&&$('#buy').classList.remove('on')}
-function buyTry(){if(!TRY)return;const it=LK0(TRY.c)[TRY.k];if(!MECH.buy(TRY.c,TRY.k,it.p,it.n))return;TRY=null;$('#buy').classList.remove('on');save();renderSheet();}
+function buyTry(){if(!TRY)return;const it=LK0(TRY.c)[TRY.k];if(!MECH.buy(TRY.c,TRY.k,it.p,it.n))return;TRY=null;$('#buy').classList.remove('on');save();renderSheet();CLOUD.lookChanged()}
 function miniPet(o){o=o||{};const c0=CR();const hx=c=>'#'+c.map(v=>Math.round(Math.max(0,Math.min(1,v))*255).toString(16).padStart(2,'0')).join('');const e={a:hx(c0.a),b:hx(c0.b)};const gc=o.col&&GCOL[o.col]&&GCOL[o.col].a?GCOL[o.col]:(S.look.col!=='auto'&&GCOL[S.look.col]?GCOL[S.look.col]:e);
  const mk=o.mat||S.look.mat;const es=o.esh||S.look.esh;
  const fx={fog:'filter:blur(3px)',clean:'filter:none',grain:'filter:url(#gn) blur(.6px)',glow:`filter:blur(2px);box-shadow:0 0 22px 6px ${gc.b}aa`,mirage:'filter:blur(1.5px);box-shadow:-4px 0 0 rgba(80,240,255,.65),4px 0 0 rgba(255,80,220,.6)'}[mk]||'';
  const eyes=es==='dots'?'<i class="ed"></i><i class="ed"></i>':es==='big'?'<i class="eg"><b></b></i><i class="eg"><b></b></i>':es==='visor'?'<i class="ev"><b></b><b></b></i>':es==='star'?'<i class="es">✦</i><i class="es">✦</i>':'<i class="eb"></i><i class="eb"></i>';
  return `<span class="mp" style="background:radial-gradient(120% 100% at 28% 22%,${gc.a},${gc.b} 78%);${fx}"><span class="ey">${eyes}</span></span>`}
 function renderSheet(){const t=window.TAB;const segs=SHEETS[t];if(!segs)return;
- $('#seg').innerHTML=segs.map(s=>`<button data-s="${s[0]}" class="${SEG[t]===s[0]?'on':''}">${s[1]}</button>`).join('');
- $$('#seg button').forEach(b=>b.onclick=()=>{endTry();SEG[t]=b.dataset.s;renderSheet()});
+ $('#seg').innerHTML=segs.map(s=>`<button data-s="${s[0]}" class="${SEG[t]===s[0]?'on':''}">${s[1]}</button>`).join('')+`<button class="walB" id="walB">${MECH.info().spT} ✦</button>`;
+ $$('#seg button[data-s]').forEach(b=>b.onclick=()=>{endTry();SEG[t]=b.dataset.s;renderSheet()});$('#walB').onclick=()=>US.openCare();
  const s=SEG[t];let items=[];const sp=MECH.info().sp;
  const tag=(c,k,p)=>owned(c,k)?(whoGave(c,k)?`<em class="gv">${whoGave(c,k)}</em>`:''):`<em class="pr">${p} ✦</em>`;
  const pick=(c,k)=>()=>{const it=LK0(c)[k];if(owned(c,k)){endTry();setLookVal(c,k);M.v0-=.25;M.exprT=1;setTimeout(()=>M.exprT=0,600)}
@@ -232,7 +235,7 @@ function renderSheet(){const t=window.TAB;const segs=SHEETS[t];if(!segs)return;
    items=Object.entries(CANV).map(([k,p])=>({n:p.n,on:S.sky[0].cv===k,h:`<span class="bl cvp" style="inset:0;border-radius:inherit;filter:none;background:linear-gradient(160deg,${pp.a},${pp.b})">${art[k]}</span>`+tag('cv',k,p.p),f:pick('cv',k)}))}
   if(s==='wx')items=Object.entries(WX).map(([k,p])=>({n:k==='auto'&&WXR[0].temp!=null?`${p.n} · ${Math.round(WXR[0].temp)}°`:p.n,on:S.sky[0].wx===k,h:svg(PIC[k]||PIC.none,'#fff')+tag('wx',k,p.p),f:pick('wx',k)}));
  }
- const hint=t==='room'?`<div class="hint">Твоя половина неба. ${S.me.g==='f'?'Он':'Она'} видит её, когда малыш у тебя.</div>`:'';
+ const hint='';
   const tl=$('#tiles');if(!tl.dataset.sw){tl.dataset.sw=1;
   tl.addEventListener('wheel',e=>{if(Math.abs(e.deltaY)>Math.abs(e.deltaX)){tl.scrollLeft+=e.deltaY;e.preventDefault()}},{passive:false});
   let dr=null;tl.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse')dr={x:e.clientX,s:tl.scrollLeft,m:false}});
@@ -274,6 +277,13 @@ document.body.appendChild($('#toast'));
 if(S.stage!=='home'&&S.stage!=='boot'&&!(S.me&&S.me.name))S.stage='boot';
 if(S.stage==='home'&&S.ans&&S.ans.el){OB.stage='home';SC.ob=SC.obT=0;M.form=1;M.R=M.Rt=.27;M.eyeA=1;M.blur=0;LK.appW=1;LK.coreA=.55;stepLook(0,true);M.x=M.rx=M.tx=0;M.y=M.ry=M.ty=homeY();if(S.sleep){M.mode='sleep'}SKY.d=skyGoal();$('#boot').style.opacity=0;onStage('home');}
 else{S.stage='boot';OB.stage='boot';OB.t0=0;}
+/* обновлённые правила: один раз, тем, кто зарегистрировался раньше */
+function termsCheck(){if((S.terms||0)>=2||!CLOUD.on||!CLOUD.me()||OB.stage!=='home'||!window.US)return;
+ US.sheet(`<div class="kk">правила</div><div class="h2">Мы обновили правила</div><div class="sub">Чтобы защищать пары от злоупотреблений, модерация может проверять сообщения, фото и голосовые. Место и цикл ей недоступны.</div>
+  <button class="btn dark" id="trOk">Принимаю</button><a class="btn ghost" href="legal.html" target="_blank">Прочитать правила</a>`);
+ $('#trOk').onclick=()=>{S.terms=2;save();US.close();CLOUD.maybeEscrow()}}
+setTimeout(termsCheck,4000);
+{let m='';try{m=sessionStorage.getItem('sofluv-msg')||'';sessionStorage.removeItem('sofluv-msg')}catch(e){}if(m)setTimeout(()=>toast(m),1800)}
 CLOUD.boot().then(ok=>{if(!CLOUD.on)return;if(!ok&&OB.stage==='home'){setStage('hello')}chkHello();if(ok&&OB.stage==='home'){const st=nextStage();if(st!=='home'){setStage(st);return}updHud()}if(ok&&OB.stage!=='home'&&OB.stage!=='boot'){const st=nextStage();if(st!==OB.stage&&st!=='hello')setStage(st)}});
 
 /* ---------- полный сброс без перезагрузки страницы (в просмотрщике перезагрузка и confirm() могут быть заблокированы) ---------- */

@@ -9,10 +9,10 @@ const LIFE=(()=>{
 const HR=3600e3;
 if(!S.life)S.life={food:.75,clean:1,love:.6,energy:.9,t:Date.now()};
 const L=S.life;
-const RATE={food:1/9,clean:1/30,love:1/14};           // сколько теряет в час (0..1)
+const RATE={food:1/10,clean:1/30,love:1/14};           // голоден ~2–3 раза за день, мыть ~раз в день           // сколько теряет в час (0..1)
 const W={on:false,foam:0,vis:0,pts:[],k:0,shake:0};    // ванна
 const P={d:0,last:null,on:false,t:0};                  // поглаживание
-let taps=[];let sadT=0,hintT=NOW+25,bubK='';
+let taps=[];let sadT=0,hintT=NOW+120,bubK='';
 function tick(){const now=Date.now();const h=(now-L.t)/HR;if(h<=0)return;L.t=now;
  const sl=S.sleep?.5:1;L.food=Math.max(0,L.food-RATE.food*h*sl);L.clean=Math.max(0,L.clean-RATE.clean*h*sl);L.love=Math.max(0,L.love-RATE.love*h*sl);
  if(S.sleep)L.energy=Math.min(1,L.energy+h/6);else L.energy=Math.max(0,L.energy-h/16);}
@@ -42,11 +42,13 @@ function tap(){const t=NOW;taps=taps.filter(x=>t-x<1.1);taps.push(t);
 function hugged(){L.love=Math.min(1,L.love+.15);save();for(let i=0;i<5;i++)setTimeout(()=>heart(M.x+rnd(-.7,.7)*M.R,M.y+rnd(.2,.9)*M.R),i*140)}
 const HT=[];function heart(wx,wy){if(HT.length>=8)HT.shift();HT.push({x:wx+rnd(-.05,.05),y:wy,vx:rnd(-.06,.06),t0:NOW,s:rnd(.045,.075)})}
 function heartsStep(){for(let i=HT.length-1;i>=0;i--){const h=HT[i],k=(NOW-h.t0)/1.6;if(k>=1){HT.splice(i,1);continue}h.cx=h.x+h.vx*k+Math.sin(k*7+h.s*40)*.015;h.cy=h.y+.28*k;h.a=Math.sin(Math.min(k*4,1)*Math.PI/2)*(1-k*k);h.sz=h.s*(.7+.5*Math.min(k*3,1))}}
-function hint(txt){const b=$('#bub');b.className='bub txt on';b.innerHTML=`<span>${txt}</span>`;b.dataset.k='hint';clearTimeout(hint.h);hint.h=setTimeout(()=>{if(b.dataset.k==='hint'){b.classList.remove('on');b.dataset.k=''}},4200)}
+/* пузырь над малышом: стекло, иконка, короткий текст. Важное (записка, голос, фото) держится до тапа */
+const bubH=(icon,txt,cls)=>`<i class="bi ${cls||''}">${ic(icon)}</i><span>${txt}</span>`;
+function hint(txt){const b=$('#bub');b.className='bub txt on';b.innerHTML=bubH('sparkle',txt);b.dataset.k='hint';clearTimeout(hint.h);hint.h=setTimeout(()=>{if(b.dataset.k==='hint'){b.classList.remove('on');b.dataset.k=''}},4200)}
 /* подсказки малыша из карточки партнёра: малыш «подслушал» */
 function gossip(){const c=window.US&&US.cards?US.cards().her:{};const p=S.me.g==='f'?'он':'она',P2=S.me.g==='f'?'Он':'Она';const name=S.pair.pname||P2;
- const opts=[];const cn=window.CYC?CYC.nudge():'';if(cn)return cn;const ch=window.CYC?CYC.her():null;if(ch&&(ch.ph==='period'||ch.ph==='pms'))return CYC.PH[ch.ph].him.split('.')[0]+'. Будь мягче';const md=window.LDR?LDR.meetDays():null;if(md!=null)opts.push(md===0?'Сегодня встреча! Я так ждал':`До встречи ${md} ${md%10===1&&md%100!==11?'день':md%10>=2&&md%10<=4&&(md%100<10||md%100>=20)?'дня':'дней'} — я считаю`);if(c.flowers)opts.push(`${name} любит ${c.flowers}`);if(c.wish)opts.push(`${P2} мечтает: ${c.wish}`);if(c.food)opts.push(`${P2} обожает ${c.food}`);if(c.hobby)opts.push(`${P2} увлекается: ${c.hobby}`);
- if(!opts.length)opts.push(`Заполни, что ${p} любит — я буду подсказывать`);return opts[Math.floor(Math.random()*opts.length)]}
+ const opts=[];const dk=new Date().toDateString();if(S.cycTipDay!==dk){const cn=window.CYC?CYC.nudge():'';const ch=window.CYC?CYC.her():null;const t=cn||(ch&&(ch.ph==='period'||ch.ph==='pms')?CYC.PH[ch.ph].tip:'');if(t){S.cycTipDay=dk;save();return t}}const md=window.LDR?LDR.meetDays():null;if(md!=null)opts.push(md===0?'Сегодня встреча! Я так ждал':`До встречи ${md} ${md%10===1&&md%100!==11?'день':md%10>=2&&md%10<=4&&(md%100<10||md%100>=20)?'дня':'дней'} — я считаю`);if(c.flowers)opts.push(`${name} любит ${c.flowers}`);if(c.wish)opts.push(`${P2} мечтает: ${c.wish}`);if(c.food)opts.push(`${P2} обожает ${c.food}`);if(c.hobby)opts.push(`${P2} увлекается: ${c.hobby}`);
+ if(!opts.length)return '';return opts[Math.floor(Math.random()*opts.length)]}
 /* ---- кадр ---- */
 const ICO={food:'<svg viewBox="0 0 24 24"><path d="M12 3.5c3 3.6 5.5 7 5.5 10a5.5 5.5 0 0 1-11 0c0-3 2.5-6.4 5.5-10z"/></svg>',
  wash:'<svg viewBox="0 0 24 24"><circle cx="9" cy="14" r="4.5"/><circle cx="16.5" cy="8.5" r="3"/><circle cx="17.5" cy="16.5" r="1.6"/></svg>',
@@ -59,16 +61,16 @@ function step(dt){if(OB.stage!=='home')return;if(!pushed)showPush();
  if(P.on&&NOW-P.t>.35)petEnd();
  // грусть, если о нём забыли
  if(M.mode==='idle'&&!M.act&&M.exprT===0&&!W.on&&!P.on&&sad()){if(NOW>sadT){sadT=NOW+7;M.exprT=5;setTimeout(()=>{if(M.exprT===5)M.exprT=0},3200)}}
- // пузырь-мысль
- const b=$('#bub');if(!b)return;const show=window.TAB==='home'&&M.mode==='idle'&&!M.act&&!W.on&&(CAM.view===undefined||CAM.view===M.room);
- const n=show?need():'';
- if(b.dataset.k==='inbox'||b.dataset.k==='q'||b.dataset.k==='ldr'){}
- else if(b.dataset.k!=='hint'&&b.dataset.k!=='gossip'){
-  if(n!==bubK){bubK=n;if(n){b.className='bub on '+n;b.innerHTML=ICO[n];b.dataset.k=n}else{b.classList.remove('on');b.dataset.k=''}}}
- if(show&&!n&&b.dataset.k===''&&NOW>hintT&&!(window.TOUR&&TOUR.active())){hintT=NOW+rnd(40,70);if(askQ())return;b.className='bub txt on';b.innerHTML=`<span>${gossip()}</span>`;b.dataset.k='gossip';setTimeout(()=>{if(b.dataset.k==='gossip'){b.classList.remove('on');b.dataset.k=''}},5200)}
- if(!show&&b.dataset.k&&b.dataset.k!=='hint'&&b.dataset.k!=='inbox'&&b.dataset.k!=='ldr'){b.classList.remove('on');b.dataset.k='';bubK=''}
+ // пузырь-мысль: только на главном экране; на «Мы» и в шитах прячется, но важное не теряется
+ const b=$('#bub');if(!b)return;const home=window.TAB==='home'&&!document.querySelector('#uSheet.on,#chat.on,#viewer.on');b.classList.toggle('away',!home);
+ const show=home&&M.mode==='idle'&&!M.act&&!W.on&&(CAM.view===undefined||CAM.view===M.room);
+ const n=show?need():'';const K=b.dataset.k||'';const keep=K==='inbox'||K==='ldr';
+ if(!keep&&K!=='hint'&&(K!=='q'||n)&&(K!=='gossip'||n)){
+  if(n!==bubK||(n&&K!==n)){bubK=n;if(n){b.className='bub on ico '+n;b.innerHTML=ICO[n];b.dataset.k=n}else if(K===''||K==='food'||K==='wash'||K==='love'||K==='sleep'){b.classList.remove('on');b.dataset.k=''}}}
+ if(show&&!n&&!b.dataset.k&&NOW>hintT&&!(window.TOUR&&TOUR.active())){hintT=NOW+rnd(300,600);if(askQ())return;const gs=gossip();if(gs){b.className='bub txt on';b.innerHTML=bubH('sparkle',gs);b.dataset.k='gossip';setTimeout(()=>{if(b.dataset.k==='gossip'){b.classList.remove('on');b.dataset.k=''}},6000)}}
+ if(!show&&!keep&&b.dataset.k&&b.dataset.k!=='hint'&&home){b.classList.remove('on');b.dataset.k='';bubK=''}
  const tx=b.classList.contains('txt');const [x,y]=toScr(M.x+(tx?0:M.R*.92),M.y+M.R*(tx?1.25:1.08));b.style.transform=`translate(${x}px,${y}px) translate(${tx?'-50%':'-20%'},-100%)`;}
-function bubTap(){const k=$('#bub').dataset.k;if(k==='ldr'){$('#bub').classList.remove('on');$('#bub').dataset.k='';tab('us');US.go('pair');return}if(k==='inbox')return openInbox();if(k==='q')return answerQ();if(k==='food')feed();else if(k==='wash')startWash();else if(k==='love')hint('Погладь меня пальцем');else if(k==='sleep')sleep();else if(k==='gossip'){if(typeof tab==='function'){tab('us');if(window.US)US.go('her')}}}
+function bubTap(){const k=$('#bub').dataset.k;if(k==='ldr'){$('#bub').classList.remove('on');$('#bub').dataset.k='';const t=$('#bub').dataset.t;if(window.US)(t==='q2'?US.openQ2():t==='peace'?US.openPeace():US.openHerNow());return}if(k==='inbox'){if(window.MEDIA)MEDIA.unlock();return openInbox()}if(k==='q')return answerQ();if(k==='food')feed();else if(k==='wash')startWash();else if(k==='love')hint('Погладь меня пальцем');else if(k==='sleep')sleep();else if(k==='gossip'){$('#bub').classList.remove('on');$('#bub').dataset.k='';if(window.US)US.openHer()}}
 function uniforms(){heartsStep();u4v('uHT',[0,1,2,3,4,5,6,7].map(i=>{const h=HT[i];return h?[h.cx||h.x,h.cy||h.y,h.sz||h.s,h.a||0]:[0,0,0,0]}));u1('uDirt',sm(Math.max(0,(.62-L.clean)/.62)));u1('uFoam',W.vis);
  u4v('uFP',[0,1,2,3,4,5].map(i=>W.pts[i]||[0,0,0,0]));}
 /* пуши от малыша: персональные, каждому своё. Правила (на сервере, Supabase Edge Function по крону):
@@ -95,25 +97,27 @@ let pushed=false;function showPush(){if(pushed||OB.stage!=='home'||window.TAB!==
 /* ---------- что делает партнёр (приходит по realtime) ---------- */
 const DID={feed:'покормил{a} меня',wash:'помыл{a} меня',hug:'обнял{a} меня',pet:'гладил{a} меня',tickle:'щекотал{a} меня',sleep:'уложил{a} меня спать',wake:'разбудил{a} меня',miss:'передаёт, что скучает',dream:'отметил{a} мечту',answer:'ответил{a} на мой вопрос',visit:'позвал{a} меня в гости',gift:'подарил{a} мне вещь'};
 function partnerDid(k){const f=S.me.g!=='f';const nm=S.pair.pname||(f?'Она':'Он');const t=DID[k];if(!t)return;
- if(OB.stage==='home'){toast(`${nm} ${t.replace('{a}',f?'а':'')}`,f?'#FF8AB8':'#7FB6FF');if(M.mode==='idle'){M.exprT=1;M.v0-=.35;M.blushT=1;setTimeout(()=>{M.exprT=0;M.blushT=0},1400)}}
+ if(OB.stage==='home'){if(['hug','miss','gift','visit'].includes(k)&&window.TAB==='home')toast(`${nm} ${t.replace('{a}',f?'а':'')}`,f?'#FF8AB8':'#7FB6FF');if(M.mode==='idle'){M.exprT=1;M.v0-=.35;M.blushT=1;setTimeout(()=>{M.exprT=0;M.blushT=0},1400)}}
  if(typeof updHud==='function')updHud()}
 /* ---------- входящее: записка / голосовое / фото — малыш приносит ---------- */
 let inbox=[];
-function incoming(row){inbox.push(row);const f=S.me.g!=='f';const w=f?'неё':'него';
- const txt=row.kind==='voice'?`Голосовое от ${w}`:row.kind==='photo'?`Фото от ${w} — посмотрим?`:row.kind==='answer'?`${f?'Она':'Он'} ответил${f?'а':''} на вопрос — открыть?`:`Записка от ${w}`;
- const b=$('#bub');b.className='bub txt on in';b.innerHTML=`<span>${txt}</span>`;b.dataset.k='inbox';if(M.mode==='idle'){M.exprT=1;M.v0-=.4;setTimeout(()=>M.exprT=0,900)}
+function incoming(row){if(window.US&&US.chatAdd(row))return;inbox.push(row);const f=S.me.g!=='f';const w=f?'неё':'него';
+ const nm=S.pair.pname||(f?'Она':'Он');const ic0=row.kind==='voice'?'mic':row.kind==='photo'?'image':'mail';
+ const txt=(row.kind==='voice'?'Голосовое от ':row.kind==='photo'?'Фото от ':'Записка от ')+(S.pair.pname?pnGen(S.pair.pname):w)+(inbox.length>1?` · ещё ${inbox.length-1}`:'');
+ const b=$('#bub');b.className='bub txt on in';b.innerHTML=bubH(ic0,txt,'acc');b.dataset.k='inbox';if(window.US)US.unread();if(M.mode==='idle'){M.exprT=1;M.v0-=.4;setTimeout(()=>M.exprT=0,900)}
  if(navigator.vibrate)navigator.vibrate(40)}
 function incomingLdr(b){if(b.type==='cycle')return;const P=S.pair.pname||(S.me.g==='f'?'Он':'Она'),a=S.me.g==='f'?'':'а';
- const txt=b.type==='mood'?`${P} поделил${a}сь, как ${S.me.g==='f'?'ему':'ей'} сегодня`:b.type==='q2'?`${P} ответил${a} на вопрос дня — твой ход`:`${P} хочет мириться`;
- const bb=$('#bub');bb.className='bub txt on in';bb.innerHTML=`<span>${txt}</span>`;bb.dataset.k='ldr';if(M.mode==='idle'){M.exprT=b.type==='peace'?4:1;M.v0-=.35;setTimeout(()=>M.exprT=0,1200)}if(navigator.vibrate)navigator.vibrate([60,80,60])}
+ if(b.type==='mood'){if(window.KIN)KIN.refresh();if(window.TAB==='us'&&window.US)US.render();return}   // настроение — тихо, в статусе над малышом и в «Мы»
+ const txt=b.type==='q2'?`${P} ответил${a} на вопрос дня. Ответь — и увидишь`:`${P} хочет мириться`;
+ const bb=$('#bub');if(bb.dataset.k==='inbox')return;bb.className='bub txt on in';bb.innerHTML=bubH(b.type==='q2'?'circle-help':'heart-handshake',txt,'acc');bb.dataset.k='ldr';bb.dataset.t=b.type;if(M.mode==='idle'){M.exprT=b.type==='peace'?4:1;M.v0-=.35;setTimeout(()=>M.exprT=0,1200)}if(navigator.vibrate)navigator.vibrate([60,80,60])}
 async function openInbox(){const row=inbox.shift();const b=$('#bub');b.classList.remove('on');b.dataset.k='';if(!row)return;
  const item={id:row.id,kind:row.kind,row,ts:Date.parse(row.at),who:'her',body:await SEC.dec(row.box)};
- if(row.kind==='voice')MEDIA.play(item);else if(row.kind==='photo')MEDIA.view(item);else{const t=item.body&&(item.body.t||item.body.a)||'';US.sheet(`<div class="kk">${row.kind==='answer'?'ответ':'записка'}</div><div class="h2" style="margin-top:8px;line-height:1.25">${t.replace(/[&<]/g,c=>({'&':'&amp;','<':'&lt;'}[c]))}</div><button class="btn dark" style="margin-top:18px">Закрыть</button>`);$('#uSheet .btn').onclick=US.close}
+ if(row.kind==='photo')MEDIA.view(item);else if(row.kind==='voice')MEDIA.play(item);else if(window.US)US.openChat(row.id);
  if(inbox.length)setTimeout(()=>incoming(inbox.shift()),600)}
 /* ---------- вопрос дня: малыш спрашивает — ответ заполняет «Мы» ---------- */
 function question(){const d=new Date().toDateString();if(S.qDay===d)return null;const c=window.US?US.cards().me:{};const QF=window.US?US.fields():[];
  const f=QF.find(x=>!c[x[0]]);if(!f)return null;return f}
-function askQ(){const f=question();if(!f)return false;const b=$('#bub');b.className='bub txt on q';b.innerHTML=`<span>${S.pet.name||'Малыш'} спрашивает: ${f[5]||f[1].toLowerCase()+'?'}</span>`;b.dataset.k='q';b.dataset.f=f[0];return true}
+function askQ(){const dk=new Date().toDateString();if(S.qAsk===dk)return false;const f=question();if(!f)return false;S.qAsk=dk;save();const b=$('#bub');b.className='bub txt on q';const qq=(f[5]||f[1].toLowerCase()+'?');b.innerHTML=bubH('circle-help',qq.charAt(0).toUpperCase()+qq.slice(1));b.dataset.k='q';b.dataset.f=f[0];return true}
 function answerQ(){const k=$('#bub').dataset.f;const f=US.fields().find(x=>x[0]===k);if(!f)return;$('#bub').classList.remove('on');$('#bub').dataset.k='';
  US.sheet(`<div class="kk">вопрос дня</div><div class="h2" style="margin-top:8px">${f[5]||f[1]}</div><div class="sub" style="margin-top:6px">Ответ попадёт в твою карточку. ${S.me.g==='f'?'Он':'Она'} увидит — и я буду подсказывать.</div>
   <label class="field" style="margin-top:14px"><input id="qA" maxlength="60" placeholder="${f[2]}"></label><button class="btn dark" id="qOk" style="margin-top:12px">Ответить · +2 ✦</button>`);

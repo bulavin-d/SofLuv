@@ -137,13 +137,16 @@ function stepCam(dt){
  if(window.TAB==='look'){CAM.zbt=[M.x-CAM.x,M.y+.02];}}
 
 /* ---------- кадр ---------- */
-let fpsA=16,slowN=0,slowT=0,LAST0=0,VIS_T=0,ERRN=0;document.addEventListener('visibilitychange',()=>{VIS_T=performance.now()});const SLOWHW=SCALE<1;
+let spk=0,fpsA=16,slowN=0,slowT=0,LAST0=0,VIS_T=0,ERRN=0;document.addEventListener('visibilitychange',()=>{VIS_T=performance.now();if(!document.hidden&&SCALE<1&&!SLOWHW){SCALE=1;resize()}});const SLOWHW=SCALE<1;
 function frame(now){
  if(!man)requestAnimationFrame(frame);
  const t=(now-T0)/1000;let dt=t-LAST;LAST=t;if(dt>.1||dt<0)dt=.016;NOW=t;
  if(!man){const raw=(t-LAST0)*1000,ok0=LAST0>0&&!document.hidden&&performance.now()-VIS_T>1500;LAST0=t;if(ok0){fpsA=lerp(fpsA,Math.min(raw,400),.12);slowT+=raw/1000;
-  if(raw>140&&SCALE>.2&&slowT>.4){SCALE=Math.max(.2,SCALE*(raw>600?.5:.7));resize();slowT=0;fpsA=20}
-  else if(slowT>1){if(fpsA>26&&SCALE>.2){SCALE=Math.max(.2,SCALE*.85);resize();fpsA=20}else if(fpsA<14&&SCALE<1&&!SLOWHW){SCALE=Math.min(1,SCALE*1.08);resize()}slowT=0}}}
+  // fpsA — среднее время кадра в мс. Разовые рывки (клавиатура, шиты, смена вкладок) качество не роняют: нужно 4 медленных кадра подряд.
+  // Пол — 0.55 (0.35 на совсем слабом железе), и качество возвращается само, как только кадры снова ровные.
+  spk=raw>140?spk+1:0;const MINS=SLOWHW?.35:.55;
+  if(spk>=4&&SCALE>MINS){SCALE=Math.max(MINS,SCALE*.8);resize();spk=0;slowT=0;fpsA=20}
+  else if(slowT>1.5){if(fpsA>30&&SCALE>MINS){SCALE=Math.max(MINS,SCALE*.9);resize();fpsA=20}else if(fpsA<19.5&&SCALE<1){SCALE=Math.min(1,SCALE*1.12);resize()}slowT=0}}}
  for(let i=CB.length-1;i>=0;i--)if(NOW>=CB[i].t){const f=CB[i].f;CB.splice(i,1);f()}
  try{
  M.ob=OB.stage!=='home';

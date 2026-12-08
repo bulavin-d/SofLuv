@@ -101,7 +101,7 @@ input{font:inherit;color:inherit}
 .ep .ring:after{content:"";width:38px;height:38px;border-radius:19px;background:#fff}
 .ep .ring.full{transform:scale(1.06)}
 .ep .ring.her{--c:#FF7FB0}
-#eggNote{position:fixed;left:0;right:0;bottom:calc(160px + var(--sa-b));text-align:center;font-size:12px;color:#ADA9B8}
+#eggNote{display:none!important;position:fixed;left:0;right:0;bottom:calc(160px + var(--sa-b));text-align:center;font-size:12px;color:#ADA9B8}
 
 /* рождение */
 .traits{display:flex;flex-wrap:wrap;gap:6px}
@@ -458,6 +458,7 @@ canvas#wx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;disp
 body>#toast{position:fixed;z-index:40;color:#fff;background:rgba(20,18,30,.82);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);max-width:calc(100% - 32px);white-space:normal;height:auto;min-height:40px;padding:9px 16px;text-align:left;line-height:1.3}
 #eggInv{position:fixed;left:16px;right:16px;bottom:calc(112px + var(--sa-b));z-index:6;width:auto}
 #eggJoin{position:fixed;left:16px;right:16px;top:calc(20px + var(--sa-t));z-index:6;width:auto;justify-content:flex-end;height:36px;font-size:13.5px}
+.terms{text-align:center;font-size:12px;color:#A3A0AD;margin-top:2px}.terms a{color:inherit;text-decoration:underline;text-underline-offset:2px}
 </style>
 </head><body>
 <canvas id="gl"></canvas>
@@ -472,13 +473,13 @@ body>#toast{position:fixed;z-index:40;color:#fff;background:rgba(20,18,30,.82);-
   <label class="field"><span class="lbl">Имя</span><input id="inName" maxlength="20" autocomplete="given-name" placeholder="Как тебя зовут"></label>
   <label class="field" id="emailF"><span class="lbl">Почта</span><input id="inEmail" type="email" inputmode="email" autocomplete="email" maxlength="80" placeholder="name@mail.com"></label>
   <button class="btn dark" id="helloGo" disabled>Дальше</button>
-  <div class="fine" id="helloFine"><svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg><span>Записки, фото и место шифруются на телефоне. Их не видит никто, кроме вас двоих.</span></div>
+  <div class="terms">Продолжая, ты принимаешь <a href="legal.html" target="_blank">правила и политику конфиденциальности</a></div>
  </div>
 </section>
 
 <section class="step" id="stCode">
  <div class="top"><div class="kick"><b>01</b> вход</div><div class="h2">Код из письма</div>
- <div class="sub" id="codeS">Отправили 6 цифр на почту. Письмо может прийти в «Спам».</div></div>
+ <div class="sub" id="codeS">Отправили на почту. Если нет — загляни в «Спам».</div></div>
  <div class="sheet">
   <label class="field"><span class="lbl">Код</span><input id="inOtp" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="••••••••" style="letter-spacing:.32em;font-size:22px"></label>
   <button class="btn dark" id="otpGo" disabled>Войти</button>
@@ -488,7 +489,7 @@ body>#toast{position:fixed;z-index:40;color:#fff;background:rgba(20,18,30,.82);-
 
 <section class="step" id="stGender">
  <div class="top"><div class="kick"><b>02</b> ты</div><div class="h2">Кто ты<br>в этой паре?</div>
- <div class="sub">От этого зависят вопросы.<br>Малыш собирается из вас обоих.</div></div>
+</div>
  <button class="gpick" id="gM"><b>Парень</b></button>
  <button class="gpick" id="gF"><b>Девушка</b></button>
 </section>
@@ -496,7 +497,6 @@ body>#toast{position:fixed;z-index:40;color:#fff;background:rgba(20,18,30,.82);-
 <section class="step" id="stTest">
  <div class="top"><div class="kick"><b id="tnum">03</b> <span id="tcount">вопрос 1 из 5</span></div><div class="tprog" id="tprog"></div><div id="tq"></div></div>
  <div id="words"></div>
- <div id="thint">нажми на то, что ближе</div>
 </section>
 
 <section class="step" id="stEgg">

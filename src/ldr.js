@@ -14,12 +14,12 @@ const dayKey=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOf
 const f=()=>S.me.g!=='f';                 // партнёр — она?
 /* ---------- настроение ---------- */
 const MOODS=[['great','Отлично','#FFB020'],['ok','Нормально','#7BC6FF'],['tired','Устал{a}','#B9A6FF'],['sad','Грустно','#8FA3C8'],['anx','Тревожно','#FF8A8A']];
-const CARE={  // что подсказать партнёру — по-человечески, без пафоса
- great:'Поделись с {p} чем-то хорошим в ответ — радость удваивается.',
- ok:'Обычный день. Короткое голосовое «думаю о тебе» сделает его лучше.',
- tired:'{P} сегодня без сил. Не грузи планами — просто «я рядом, отдыхай».',
- sad:'{P} грустно. Не чини и не советуй — спроси «хочешь поговорить или просто побыть вместе?».',
- anx:'{P} тревожно. Говори спокойно и конкретно: «я здесь, давай по шагам». Можно созвониться.'};
+const CARE={  // одна строка, понятная любому: что сделать
+ great:'{P} отлично — порадуйся вместе, расскажи что-то хорошее',
+ ok:'Обычный день — короткое «думаю о тебе» сделает его лучше',
+ tired:'{P} без сил — не грузи планами, просто «я рядом, отдыхай»',
+ sad:'{P} грустно — не советуй, спроси: «поговорим или просто побудем?»',
+ anx:'{P} тревожно — позвони и говори спокойно, по шагам'};
 function setMood(v){D.mood[dayKey()]=Object.assign(D.mood[dayKey()]||{},{me:v});save();send({type:'mood',v,d:dayKey()});if(window.MECH)MECH.on('answer');
  M.exprT=v==='great'?1:v==='sad'||v==='anx'?5:4;setTimeout(()=>M.exprT=0,1600)}
 const moodToday=()=>D.mood[dayKey()]||{};
@@ -46,7 +46,8 @@ function check(){const p=D.peace;if(p.me&&p.her&&Math.abs(p.me-p.her)<864e5&&!p.
 const fighting=()=>{const p=D.peace;return(p.me||p.her)&&!p.done&&Date.now()-Math.max(p.me||0,p.her||0)<864e5};
 /* ---------- отправка и приём (зашифрованы) ---------- */
 function send(box){if(window.CLOUD&&CLOUD.ready())CLOUD.sendNote('answer',box).catch(()=>{})}
-function incoming(box){if(!box||!box.type)return false;if(box.type==='cycle')return window.CYC?CYC.incoming(box):false;const k=box.d||dayKey();
+function incoming(box){if(!box||!box.type)return false;if(box.type==='cycle')return window.CYC?CYC.incoming(box):false;
+ if(box.type==='cyc'){SEC.decP(box.p).then(b=>{if(b&&window.CYC){CYC.incoming(b);if(window.TAB==='us'&&window.US)US.render()}});return true}const k=box.d||dayKey();
  if(box.type==='mood'){D.mood[k]=Object.assign(D.mood[k]||{},{her:box.v});save();return true}
  if(box.type==='q2'){D.q2[k]=Object.assign(D.q2[k]||{},{her:box.a,qid:box.qid});save();return true}
  if(box.type==='peace'){D.peace.her=Date.now();D.peace.done=0;save();check();return true}

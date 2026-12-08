@@ -1,11 +1,10 @@
 /* =====================================================================
-   SofLuv · сквозное шифрование (E2E)
-   У пары есть «секрет пары» — 160 случайных бит. Он рождается на телефоне того, кто создаёт пару,
-   и передаётся партнёру только внутри ссылки-приглашения после знака # (эта часть ссылки
-   никогда не уходит на сервер) или QR-кодом. Из секрета через HKDF-SHA256 получается ключ AES-GCM-256.
-   Всё личное (карточки, записки, голосовые, фото, локация, мечты, имена) шифруется на телефоне,
-   в Supabase лежит только шифротекст. Даже владелец базы не может это прочитать.
-   Ключ хранится в IndexedDB как неизвлекаемый (non-extractable) CryptoKey.
+   SofLuv · шифрование
+   У пары есть «секрет пары». Из него через HKDF-SHA256 получаются два ключа AES-GCM-256:
+   · KEY — сообщения, фото, голосовые, карточки, мечты, ответы. Его копия, зашифрованная открытым ключом
+     модератора (RSA-OAEP), лежит в couples.kesc — так модерация может проверить пару при нарушениях.
+   · KEYP — место и цикл. Его нет ни у кого, кроме двоих в паре.
+   В базе лежит только шифротекст: утечка базы ничего не раскрывает.
    ===================================================================== */
 const SEC=(()=>{
 const A32='ABCDEFGHJKMNPQRSTUVWXYZ23456789';           // без похожих символов: 0/O, 1/I/L
@@ -23,22 +22,28 @@ function idb(){return new Promise((res,rej)=>{const r=indexedDB.open('sofluv-key
 async function put(k,v){const d=await idb();return new Promise((res,rej)=>{const t=d.transaction('k','readwrite');t.objectStore('k').put(v,k);t.oncomplete=res;t.onerror=()=>rej(t.error)})}
 async function get(k){const d=await idb();return new Promise((res,rej)=>{const t=d.transaction('k','readonly');const r=t.objectStore('k').get(k);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
 async function del(k){const d=await idb();return new Promise(res=>{const t=d.transaction('k','readwrite');t.objectStore('k').delete(k);t.oncomplete=res})}
-let KEY=null,CID='';
-/* из секрета и id пары — ключ. id пары — соль: один секрет не даст ключ другой пары */
-async function derive(secret,coupleId){const raw=await crypto.subtle.importKey('raw',te.encode(normSecret(secret)),'HKDF',false,['deriveKey']);
- return crypto.subtle.deriveKey({name:'HKDF',hash:'SHA-256',salt:te.encode('sofluv:'+coupleId),info:te.encode('sofluv-e2e-v1')},raw,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
-async function setup(secret,coupleId){KEY=await derive(secret,coupleId);CID=coupleId;
- await put('cid',coupleId);await put('secret',normSecret(secret));
- try{await put('key',KEY)}catch(e){}   // некоторые браузеры не хранят ключ как объект — тогда выводим его из секрета при каждом входе
- return true}
-async function load(){if(!ok())return false;try{CID=await get('cid')||'';KEY=null;try{KEY=await get('key')||null}catch(e){}if(!KEY){const s=await get('secret');if(s&&CID)KEY=await derive(s,CID)}return !!KEY}catch(e){return false}}
+let KEY=null,KEYP=null,RAW=null,CID='';
+/* из секрета и id пары — ключи. id пары — соль: один секрет не даст ключи другой пары.
+   deriveBits(256) с теми же параметрами даёт ровно тот же ключ, что раньше deriveKey, — старые записи читаются */
+async function mk(secret,coupleId){const base=await crypto.subtle.importKey('raw',te.encode(normSecret(secret)),'HKDF',false,['deriveBits']);
+ const bits=info=>crypto.subtle.deriveBits({name:'HKDF',hash:'SHA-256',salt:te.encode('sofluv:'+coupleId),info:te.encode(info)},base,256);
+ const raw=new Uint8Array(await bits('sofluv-e2e-v1')),rawP=new Uint8Array(await bits('sofluv-private-v1'));
+ KEY=await crypto.subtle.importKey('raw',raw,{name:'AES-GCM'},false,['encrypt','decrypt']);KEYP=await crypto.subtle.importKey('raw',rawP,{name:'AES-GCM'},false,['encrypt','decrypt']);RAW=raw;CID=coupleId}
+async function setup(secret,coupleId){await mk(secret,coupleId);await put('cid',coupleId);await put('secret',normSecret(secret));try{await del('key')}catch(e){}return true}
+async function load(){if(!ok())return false;try{CID=await get('cid')||'';KEY=null;const s=await get('secret');if(s&&CID)await mk(s,CID);return !!KEY}catch(e){return false}}
+/* копия ключа сообщений для модерации: шифруем открытым ключом модератора */
+async function escrow(pubJwk){if(!RAW)return'';const pk=await crypto.subtle.importKey('jwk',typeof pubJwk==='string'?JSON.parse(pubJwk):pubJwk,{name:'RSA-OAEP',hash:'SHA-256'},false,['encrypt']);
+ return b64(await crypto.subtle.encrypt({name:'RSA-OAEP'},pk,RAW))}
 async function secret(){try{return await get('secret')||''}catch(e){return''}}
-async function forget(){KEY=null;CID='';try{await del('key');await del('cid');await del('secret')}catch(e){}}
+async function forget(){KEY=null;KEYP=null;RAW=null;CID='';try{await del('key');await del('cid');await del('secret')}catch(e){}}
 /* шифр: AES-GCM, случайный IV 96 бит на каждое сообщение, id пары — доп. данные (AAD) */
 async function enc(obj){if(!KEY)throw new Error('нет ключа пары');const iv=rnd(12);
  const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:te.encode(CID)},KEY,te.encode(JSON.stringify(obj)));return{v:1,iv:b64(iv),ct:b64(ct)}}
 async function dec(box){if(!KEY||!box||!box.ct)return null;try{const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(box.iv),additionalData:te.encode(CID)},KEY,unb64(box.ct));return JSON.parse(td.decode(pt))}catch(e){return null}}
+async function encP(obj){if(!KEYP)throw new Error('нет ключа пары');const iv=rnd(12);
+ const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:te.encode(CID)},KEYP,te.encode(JSON.stringify(obj)));return{v:2,iv:b64(iv),ct:b64(ct)}}
+async function decP(box){if(!KEYP||!box||!box.ct)return null;try{const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(box.iv),additionalData:te.encode(CID)},KEYP,unb64(box.ct));return JSON.parse(td.decode(pt))}catch(e){return null}}
 async function encBytes(buf){const iv=rnd(12);const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:te.encode(CID)},KEY,buf);const out=new Uint8Array(12+ct.byteLength);out.set(iv,0);out.set(new Uint8Array(ct),12);return out}
 async function decBytes(buf){const u=new Uint8Array(buf);return crypto.subtle.decrypt({name:'AES-GCM',iv:u.slice(0,12),additionalData:te.encode(CID)},KEY,u.slice(12))}
-return{ok,code,newSecret,fmtSecret,normSecret,setup,load,secret,forget,enc,dec,encBytes,decBytes,has:()=>!!KEY};})();
+return{escrow,encP,decP,ok,code,newSecret,fmtSecret,normSecret,setup,load,secret,forget,enc,dec,encBytes,decBytes,has:()=>!!KEY};})();
 window.SEC=SEC;

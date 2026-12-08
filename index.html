@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ru"><head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.open-meteo.com; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.basemaps.cartocdn.com; media-src 'self' blob:; font-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.open-meteo.com; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#F6F5F9">
@@ -25,13 +25,13 @@
   <label class="field"><span class="lbl">Имя</span><input id="inName" maxlength="20" autocomplete="given-name" placeholder="Как тебя зовут"></label>
   <label class="field" id="emailF"><span class="lbl">Почта</span><input id="inEmail" type="email" inputmode="email" autocomplete="email" maxlength="80" placeholder="name@mail.com"></label>
   <button class="btn dark" id="helloGo" disabled>Дальше</button>
-  <div class="fine" id="helloFine"><svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg><span>Записки, фото и место шифруются на телефоне. Их не видит никто, кроме вас двоих.</span></div>
+  <div class="terms">Продолжая, ты принимаешь <a href="legal.html" target="_blank">правила и политику конфиденциальности</a></div>
  </div>
 </section>
 
 <section class="step" id="stCode">
  <div class="top"><div class="kick"><b>01</b> вход</div><div class="h2">Код из письма</div>
- <div class="sub" id="codeS">Отправили 6 цифр на почту. Письмо может прийти в «Спам».</div></div>
+ <div class="sub" id="codeS">Отправили на почту. Если нет — загляни в «Спам».</div></div>
  <div class="sheet">
   <label class="field"><span class="lbl">Код</span><input id="inOtp" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="••••••••" style="letter-spacing:.32em;font-size:22px"></label>
   <button class="btn dark" id="otpGo" disabled>Войти</button>
@@ -41,7 +41,7 @@
 
 <section class="step" id="stGender">
  <div class="top"><div class="kick"><b>02</b> ты</div><div class="h2">Кто ты<br>в этой паре?</div>
- <div class="sub">От этого зависят вопросы.<br>Малыш собирается из вас обоих.</div></div>
+</div>
  <button class="gpick" id="gM"><b>Парень</b></button>
  <button class="gpick" id="gF"><b>Девушка</b></button>
 </section>
@@ -49,7 +49,6 @@
 <section class="step" id="stTest">
  <div class="top"><div class="kick"><b id="tnum">03</b> <span id="tcount">вопрос 1 из 5</span></div><div class="tprog" id="tprog"></div><div id="tq"></div></div>
  <div id="words"></div>
- <div id="thint">нажми на то, что ближе</div>
 </section>
 
 <section class="step" id="stEgg">

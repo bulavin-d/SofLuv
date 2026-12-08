@@ -16,7 +16,7 @@
    ===================================================================== */
 const GEO=(()=>{
 if(!S.geo||S.geo.lat!==undefined&&S.geo.mode===undefined)S.geo={mode:'off',places:[],pause:0};
-const G=S.geo;if(!G.places)G.places=[];if(G.mode==='area')G.mode='exact';  // точность больше не выбирается: всегда точно
+const G=S.geo;G.pause=0;if(!G.places)G.places=[];if(G.mode==='area')G.mode='exact';  // точность больше не выбирается: всегда точно
 let watch=null,last=null,lastSent=0,partnerBox=null,partnerAt=null;
 const R=6371e3,rad=d=>d*Math.PI/180;
 function dist(a,b){const dl=rad(b.lat-a.lat),dn=rad(b.lng-a.lng);const h=Math.sin(dl/2)**2+Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
@@ -27,21 +27,25 @@ function placeOf(p){let best=null;G.places.forEach(pl=>{const d=dist(p,pl);if(d<
 const paused=()=>G.pause&&Date.now()<G.pause;
 function shareBox(p){if(G.mode==='off')return null;if(paused())return{paused:true};
  const round=G.mode==='area';const lat=round?Math.round(p.lat*100)/100:p.lat,lng=round?Math.round(p.lng*100)/100:p.lng;
- return{lat,lng,acc:round?1000:Math.round(p.acc||50),place:placeOf(p),mode:G.mode}}
+ return{lat,lng,acc:round?1000:Math.round(p.acc||50),place:'',mode:G.mode}}
 function onPos(pos){const p={lat:pos.coords.latitude,lng:pos.coords.longitude,acc:pos.coords.accuracy,t:Date.now()};
  const moved=!last||dist(last,p)>100;last=p;weather(0,p);
  if((moved||Date.now()-lastSent>5*6e4)&&window.CLOUD&&CLOUD.ready()){lastSent=Date.now();const b=shareBox(p);CLOUD.saveGeo(b||{off:true})}
  if(window.TAB==='us'&&window.US)US.render()}
+/* ошибка геолокации — говорим человеку, что делать (на iPhone часто выключено для сайтов) */
+let errShown=0;function onErr(e){G.err=e&&e.code||0;if(e&&e.code===1&&Date.now()-errShown>6e5){errShown=Date.now();
+ toast(/iPhone|iPad/.test(navigator.userAgent)?'Нет доступа к месту: Настройки → Конфиденциальность → Службы геолокации → Safari → «При использовании»':'Нет доступа к месту — разреши в настройках браузера')}
+ if(window.CLOUD)CLOUD.reportErr('geo',(e&&e.code)+' '+(e&&e.message))}
 function start(){if(!navigator.geolocation||G.mode==='off'){weatherByIP();return}
- navigator.geolocation.getCurrentPosition(onPos,()=>{},{enableHighAccuracy:G.mode==='exact',maximumAge:6e4,timeout:15000});
- if(watch==null)watch=navigator.geolocation.watchPosition(onPos,()=>{},{enableHighAccuracy:G.mode==='exact',maximumAge:12e4,timeout:20000})}
+ navigator.geolocation.getCurrentPosition(onPos,onErr,{enableHighAccuracy:G.mode==='exact',maximumAge:6e4,timeout:15000});
+ if(watch==null)watch=navigator.geolocation.watchPosition(onPos,onErr,{enableHighAccuracy:G.mode==='exact',maximumAge:12e4,timeout:20000})}
 function stop(){if(watch!=null){navigator.geolocation.clearWatch(watch);watch=null}}
 async function setMode(m){G.mode=m;save();if(m==='off'){stop();if(window.CLOUD&&CLOUD.ready())CLOUD.saveGeo({off:true})}else{stop();start()}}
 function setPause(ms){G.pause=ms?Date.now()+ms:0;save();if(last&&window.CLOUD&&CLOUD.ready())CLOUD.saveGeo(shareBox(last)||{off:true})}
 function addPlace(n){if(!last)return false;G.places=G.places.filter(p=>p.n!==n);G.places.push({n,lat:last.lat,lng:last.lng,r:150});save();if(window.CLOUD&&CLOUD.ready())CLOUD.saveGeo(shareBox(last)||{off:true});return true}
 function partner(box,at){partnerBox=box;partnerAt=at?Date.parse(at):null;if(box&&box.lat)weather(1,box)}
 function view(){const me=last,pb=partnerBox;const v={me:!!me,mode:G.mode,paused:paused(),places:G.places,meAgo:me?ago(me.t):''};
- if(pb){v.pOff=!!pb.off;v.pPaused=!!pb.paused;v.pPlace=pb.place||'';v.pAgo=ago(partnerAt);
+ v.meP=me?{lat:me.lat,lng:me.lng}:null;if(pb){v.pOff=!!pb.off;v.herP=pb.lat?{lat:pb.lat,lng:pb.lng,acc:pb.acc}:null;v.pAt=partnerAt;v.pPaused=!!pb.paused;v.pPlace=pb.place||'';v.pAgo=ago(partnerAt);
   if(me&&pb.lat){v.dist=fmtD(dist(me,pb));v.bear=bearing(me,pb);v.meters=dist(me,pb)}}
  return v}
 /* ---------- погода ---------- */

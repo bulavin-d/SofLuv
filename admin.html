@@ -1,0 +1,44 @@
+<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>SofLuv · модерация</title>
+<style>
+@font-face{font-family:Inter;src:url(fonts/inter-cyrillic-wght-normal.woff2) format('woff2');font-weight:100 900;unicode-range:U+0400-045F}
+@font-face{font-family:Inter;src:url(fonts/inter-latin-wght-normal.woff2) format('woff2');font-weight:100 900}
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 Inter,system-ui,sans-serif;color:#17151C;background:#F4F3F8}
+main{max-width:980px;margin:0 auto;padding:24px 18px 60px}
+h1{font-size:28px;letter-spacing:-.03em;margin:0 0 16px}h2{font-size:19px;margin:22px 0 10px}
+.card{background:#fff;border-radius:20px;padding:16px;margin:10px 0;box-shadow:0 12px 30px -24px rgba(52,40,110,.45)}
+input,textarea{width:100%;font:inherit;padding:12px 14px;border-radius:14px;border:1px solid #E2E0EA;background:#fff;margin:6px 0}
+textarea{min-height:90px;font-family:ui-monospace,monospace;font-size:12px}
+button{font:inherit;font-weight:600;height:42px;padding:0 16px;border-radius:14px;border:0;background:#17151C;color:#fff;cursor:pointer;margin:4px 4px 4px 0}
+button.s{background:#ECEAF2;color:#17151C}button.r{background:#D9344F}button:disabled{opacity:.4}
+.mu{color:#8A8794;font-size:13px}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.tabs button{background:#ECEAF2;color:#17151C}.tabs button.on{background:#17151C;color:#fff}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:9px 8px;border-top:1px solid #EEEDF3;vertical-align:top;font-size:14px}th{font-size:12px;color:#8A8794;font-weight:500;border:0}
+tr.cl{cursor:pointer}tr.cl:hover{background:#FAF9FD}
+.msg{display:flex;gap:10px;padding:10px 0;border-top:1px solid #EEEDF3}.msg .w{flex:none;width:150px;font-size:12px;color:#8A8794}
+.msg .b{flex:1;min-width:0;white-space:pre-wrap;word-wrap:break-word}.msg img{max-width:260px;max-height:260px;border-radius:12px;display:block}
+.tag{display:inline-block;font-size:11px;padding:2px 8px;border-radius:8px;background:#ECEAF2;margin-right:6px}.tag.ban{background:#FFE1E6;color:#B4233C}
+.kv{display:grid;grid-template-columns:160px 1fr;gap:4px 12px;font-size:14px}.kv b{font-weight:500;color:#8A8794}
+.hide{display:none!important}
+</style></head><body><main>
+<h1>SofLuv · модерация</h1>
+<section id="vLogin" class="card hide">
+ <div class="row"><input id="em" type="email" placeholder="почта модератора" style="flex:1"><button id="emGo">Код</button></div>
+ <div class="row hide" id="otpRow"><input id="otp" inputmode="numeric" placeholder="код из письма" style="flex:1"><button id="otpGo">Войти</button></div>
+ <div class="mu" id="lgMsg"></div>
+</section>
+<section id="vNo" class="card hide"><b>Нет доступа.</b> <span class="mu">Этот аккаунт не модератор. Добавь его в таблицу admins (см. README).</span> <button class="s" id="out1">Выйти</button></section>
+<section id="vKey" class="card hide">
+ <b>Ключ модератора</b>
+ <p class="mu">Закрытый ключ хранится только в этом браузере. Без него сообщения не открываются. Сохрани файл с ключом в надёжном месте: если потеряешь, старые пары проверить не получится.</p>
+ <button id="kGen">Создать ключи</button><button class="s" id="kLoad">Вставить свой ключ</button>
+ <div id="kOut"></div>
+</section>
+<section id="vMain" class="hide">
+ <div class="row tabs"><button data-t="pairs" class="on">Пары</button><button data-t="users">Пользователи</button><button data-t="bans">Блокировки</button><button data-t="errs">Ошибки</button><span style="flex:1"></span><button class="s" id="kForget">Забыть ключ</button><button class="s" id="out2">Выйти</button></div>
+ <div id="body"></div>
+</section>
+<script src="vendor/supabase.js"></script><script src="config.js"></script><script src="admin.js"></script>
+</main></body></html>
