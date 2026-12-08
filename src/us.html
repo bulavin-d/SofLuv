@@ -548,7 +548,7 @@ body.dk .pill .dots i{background:rgba(255,255,255,.3)}body.dk .pill .dots i.on{b
 .legend .per{background:#FF5C86}.legend .pred{box-shadow:inset 0 0 0 2px #FF5C86}.legend .fert{background:rgba(169,112,255,.3)}.legend .ovu{background:#A970FF}
 /* карта */
 .mapw{position:relative;height:56vh;max-height:440px;border-radius:24px;overflow:hidden;background:#EEF1F5}
-.mapw img{position:absolute;width:256px;height:256px;user-select:none;-webkit-user-drag:none;transition:opacity .3s}
+.mapw img{position:absolute;width:256px;height:256px;filter:grayscale(1) brightness(1.06) contrast(.88);user-select:none;-webkit-user-drag:none;transition:opacity .3s}
 .pin{position:absolute;transform:translate(-50%,-50%);z-index:2}.pin .av{width:46px;height:46px;border:3px solid #fff;box-shadow:0 8px 20px -6px rgba(0,0,0,.45)}
 .pin.her .av{animation:mb 2.4s ease-in-out infinite}
 .attr{position:absolute;right:8px;bottom:6px;font-size:9.5px;color:rgba(0,0,0,.45);z-index:3}
@@ -676,9 +676,10 @@ body.chon #app .nav,body.chon #kin{opacity:0!important;pointer-events:none!impor
 .lst a.lnk{width:100%;display:flex;align-items:center;gap:12px;padding:14px;text-align:left;font-size:15px;color:inherit;text-decoration:none}
 .lst a.lnk>span{flex:1}.lst a.lnk>i{width:30px;height:30px;border-radius:10px;background:#fff;display:grid;place-items:center}
 a.btn{display:flex;align-items:center;justify-content:center;text-decoration:none;color:inherit}
+.mapmsg{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;line-height:1.4}
 </style>
 <section id="us"></section>
 <div id="uSheet"><div class="sc"></div><div class="pn"></div></div>
 <div id="story"></div>
 <input type="file" id="upPh" accept="image/*" hidden>
-<input type="file" id="upMom" accept="image/*" hidden>
+<input type="file" id="upMom" accept="image/*" hidden><input type="file" id="upAva" accept="image/*" hidden>

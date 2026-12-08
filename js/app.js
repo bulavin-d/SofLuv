@@ -724,7 +724,7 @@ async function loadCouple(){const {data,error}=await sb.from('couples').select('
  if(error)throw error;cp=data&&data[0]||null;if(!cp&&S.pair&&S.pair.pid){S.pair.pid=null;await SEC.forget();resetLocal()}if(cp){await SEC.load();
   // пара есть, а ключа на телефоне нет и половинки ещё нет — спокойно заводим новый секрет (шифровать пока было нечего)
   if(!(await SEC.secret())&&!cp.b){try{await SEC.setup(SEC.newSecret(),cp.id)}catch(e){}}
-  needKey=!!cp.b&&!(await SEC.secret());apply(cp);await loadPartner();await loadToday();subscribe();checkBan();maybeEscrow()}return cp}
+  needKey=!!cp.b&&!(await SEC.secret());apply(cp);await loadPartner();await loadToday();subscribe();checkBan();maybeEscrow();if(window.GEO)GEO.flush()}return cp}
 /* ---------- применяем строку пары к локальному состоянию ---------- */
 function apply(row){if(!row)return;cp=row;
  const lifeT=Date.parse(row.life_at);S.life=Object.assign({},row.life,{t:lifeT});if(window.LIFE){Object.assign(LIFE.L,S.life);LIFE.tick()}
@@ -791,7 +791,7 @@ async function warmEgg(v){if(!ready())return null;const {data}=await sb.rpc('war
 async function streakCheck(){if(!ready())return;const {data}=await sb.rpc('streak_check');if(data)apply(data)}
 async function streakRestore(){const {data,error}=await sb.rpc('streak_restore');if(error){toast(/30/.test(error.message)?'Возвращать можно раз в 30 дней':'Поздно — прошло больше суток');return false}apply(data);return true}
 /* ---------- профиль: всё личное шифруется ---------- */
-async function saveProfile(extra){if(!ready())return;const row=Object.assign({id:me.id},extra||{});await sb.from('profiles').upsert(row)}
+async function saveProfile(extra){if(!ready())return;const row=Object.assign({id:me.id},extra||{});const {error}=await sb.from('profiles').upsert(row);if(error){reportErr('profile',error);throw error}}
 async function saveCard(card){if(!ready())return;await saveProfile({card:await SEC.enc(card)})}
 async function saveName(n){if(!ready())return;await saveProfile({name_box:await SEC.enc({n})})}
 async function saveBasics(){if(!ready())return;let tz='Asia/Almaty';try{tz=Intl.DateTimeFormat().resolvedOptions().timeZone||tz}catch(e){}await saveProfile({gender:S.me.g,tz,answers:{el:S.ans.el,elP:S.ans.elP,anim:S.ans.anim,temp:S.ans.temp,face:S.ans.face},sky:S.sky[0]})}
@@ -1410,14 +1410,16 @@ function shareBox(p){if(G.mode==='off')return null;if(paused())return{paused:tru
 function onPos(pos){const p={lat:pos.coords.latitude,lng:pos.coords.longitude,acc:pos.coords.accuracy,t:Date.now()};
  const moved=!last||dist(last,p)>100;last=p;weather(0,p);
  if((moved||Date.now()-lastSent>5*6e4)&&window.CLOUD&&CLOUD.ready()){lastSent=Date.now();const b=shareBox(p);CLOUD.saveGeo(b||{off:true})}
- if(window.TAB==='us'&&window.US)US.render()}
+ G.err=0;if(window.US&&US.mapOpen())US.openMap();else if(window.TAB==='us'&&window.US)US.render()}
 /* ошибка геолокации — говорим человеку, что делать (на iPhone часто выключено для сайтов) */
-let errShown=0;function onErr(e){G.err=e&&e.code||0;if(e&&e.code===1&&Date.now()-errShown>6e5){errShown=Date.now();
+let errShown=0;function onErr(e){G.err=e&&e.code||0;if(window.US&&US.mapOpen()&&!last)US.openMap();if(e&&e.code===1&&Date.now()-errShown>6e5){errShown=Date.now();
  toast(/iPhone|iPad/.test(navigator.userAgent)?'Нет доступа к месту: Настройки → Конфиденциальность → Службы геолокации → Safari → «При использовании»':'Нет доступа к месту — разреши в настройках браузера')}
  if(window.CLOUD)CLOUD.reportErr('geo',(e&&e.code)+' '+(e&&e.message))}
 function start(){if(!navigator.geolocation||G.mode==='off'){weatherByIP();return}
  navigator.geolocation.getCurrentPosition(onPos,onErr,{enableHighAccuracy:G.mode==='exact',maximumAge:6e4,timeout:15000});
  if(watch==null)watch=navigator.geolocation.watchPosition(onPos,onErr,{enableHighAccuracy:G.mode==='exact',maximumAge:12e4,timeout:20000})}
+/* сервер стал доступен позже, чем пришло место — отправляем сразу */
+function flush(){if(last&&G.mode!=='off'&&window.CLOUD&&CLOUD.ready()){lastSent=Date.now();CLOUD.saveGeo(shareBox(last)||{off:true})}}
 function stop(){if(watch!=null){navigator.geolocation.clearWatch(watch);watch=null}}
 async function setMode(m){G.mode=m;save();if(m==='off'){stop();if(window.CLOUD&&CLOUD.ready())CLOUD.saveGeo({off:true})}else{stop();start()}}
 function setPause(ms){G.pause=ms?Date.now()+ms:0;save();if(last&&window.CLOUD&&CLOUD.ready())CLOUD.saveGeo(shareBox(last)||{off:true})}
@@ -1437,7 +1439,7 @@ async function weather(i,p){if(Date.now()-wxAt[i]<20*6e4)return;wxAt[i]=Date.now
 async function weatherByIP(){} // без локации погоду не угадываем — остаётся ясное небо
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&G.mode!=='off'&&OB.stage==='home')start()});
 setInterval(()=>{if(document.visibilityState==='visible'&&G.mode!=='off'&&last&&Date.now()-last.t>2*6e4)start()},6e4);
-return{start,stop,setMode,setPause,addPlace,partner,view,fmtD,ago,G};})();
+return{flush,start,stop,setMode,setPause,addPlace,partner,view,fmtD,ago,G};})();
 window.GEO=GEO;
 
 /* =====================================================================
@@ -1549,10 +1551,10 @@ const isIOS=/iPhone|iPad|iPod/.test(navigator.userAgent),standalone=()=>matchMed
 function askGeo(force){if(!force&&(S.permGeo||GEO.G.mode!=='off'))return;S.permGeo=1;save();const pet=S.pet.name||'Малыш';
  US.sheet(`<div class="pic geo"></div><div class="h2" style="margin-top:14px">Погода в вашем небе</div>
   <div class="sub" style="margin-top:10px">Чтобы в твоей половине неба шёл тот же дождь, что за окном, а ${P()} видел${S.me.g==='f'?'':'а'}, сколько между вами километров и который у тебя час.</div>
-  <div class="pl"><div>Только пока приложение открыто — батарея не страдает</div><div>Место шифруется на телефоне: его видит только ${P()}</div><div>Пауза или выключить — в любой момент</div></div>
+  <div class="pl"><div>Только пока приложение открыто — батарея не страдает</div><div>Место шифруется на телефоне: его видит только ${P()}</div><div>Выключить — в любой момент</div></div>
   <button class="btn dark" id="pgOk" style="margin-top:16px">Включить</button><button class="btn ghost" id="pgNo">Не сейчас</button>`);
  $('#pgOk').onclick=async()=>{US.close();if(!navigator.geolocation){toast('Геолокация недоступна');return}
-  navigator.geolocation.getCurrentPosition(()=>{GEO.setMode('exact');toast('Готово — небо знает погоду')},err=>{GEO.setMode('off');if(err.code===1)deniedGeo()},{timeout:15000,maximumAge:6e4})};
+  navigator.geolocation.getCurrentPosition(()=>{GEO.setMode('exact');toast('Готово')},err=>{if(err.code===1){GEO.setMode('off');deniedGeo()}else GEO.setMode('exact')},{timeout:20000,maximumAge:6e4})};   // таймаут — не отказ: продолжаем искать
  $('#pgNo').onclick=()=>US.close()}
 function deniedGeo(){US.sheet(`<div class="h2">Доступ к месту выключен</div><div class="sub" style="margin-top:10px">${isIOS?'Настройки → Конфиденциальность → Службы геолокации → Safari (или SofLuv) → «При использовании».':'Нажми на значок замка в адресной строке → Разрешения → Местоположение → Разрешить.'} Потом вернись сюда.</div><button class="btn dark" id="dgOk" style="margin-top:16px">Понятно</button>`);$('#dgOk').onclick=()=>US.close()}
 function askPush(force){if(!window.CLOUD||!CLOUD.ready())return;if(!force&&(S.permPush||('Notification' in window&&Notification.permission!=='default')))return;S.permPush=1;save();const pet=S.pet.name||'Малыш';
@@ -2373,10 +2375,12 @@ function openMe(){const c=D2.cards.me;const FS=fieldsFor('me');
  sheet(`<div class="hn"><button class="avup" id="avUp">${av('me','xl')}<span>${ic('camera','sm')}</span></button><div class="h2">${esc(S.me.name||'Я')}</div><div class="c">${S.pair.linked?`это видит ${esc(pn())}`:'увидит половинка'}</div></div>
   <div class="lst">${FG.map(([gk,gn])=>{const rows=FS.filter(f=>f[3]===gk);const n=rows.filter(f=>c[f[0]]).length;return`<button data-g="${gk}"><i>${ic(GI[gk],'sm')}</i><span>${gn}</span><em>${n?`${n}/${rows.length}`:'пусто'}</em>${ic('chevron-right','sm')}</button>`}).join('')}</div>`);
  $$('#uSheet .lst button').forEach(b=>b.onclick=()=>openCard('me',b.dataset.g));
- $('#avUp').onclick=()=>{const inp=document.createElement('input');inp.type='file';inp.accept='image/*';inp.onchange=async()=>{const f=inp.files[0];if(!f)return;
-  try{const url=await square(f,192);c.ava=url;sv();CLOUD.saveCard(c);openMe();toast('Фото обновлено')}catch(e){toast('Не получилось открыть фото')}};inp.click()}}
-function square(f,n){return new Promise((res,rej)=>{const img=new Image();img.onload=()=>{const k=document.createElement('canvas');k.width=k.height=n;const s=n/Math.min(img.width,img.height);
- k.getContext('2d').drawImage(img,(n-img.width*s)/2,(n-img.height*s)/2,img.width*s,img.height*s);URL.revokeObjectURL(img.src);res(k.toDataURL('image/jpeg',.78))};img.onerror=rej;img.src=URL.createObjectURL(f)})}
+ $('#avUp').onclick=()=>{const inp=$('#upAva');inp.onchange=async()=>{const f=inp.files[0];inp.value='';if(!f)return;
+  let url;try{url=await square(f,192)}catch(e){toast('Это фото не открывается — попробуй другое');CLOUD.reportErr('ava',e);return}
+  c.ava=url;sv();openMe();try{await CLOUD.saveCard(c);toast('Фото обновлено')}catch(e){toast('Фото не сохранилось — проверь интернет');CLOUD.reportErr('ava-save',e)}};inp.click()}}
+async function square(f,n){let img;try{img=await createImageBitmap(f)}catch(e){img=await new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error('img'));im.src=URL.createObjectURL(f)})}
+ const w=img.width,h=img.height;const k=document.createElement('canvas');k.width=k.height=n;const s=n/Math.min(w,h);
+ k.getContext('2d').drawImage(img,(n-w*s)/2,(n-h*s)/2,w*s,h*s);return k.toDataURL('image/jpeg',.8)}
 function openCard(w,grp){const c=D2.cards[w];const rows=fieldsFor(w).filter(f=>!grp||f[3]===grp);const gname=(FG.find(x=>x[0]===grp)||[0,''])[1];
  sheet(`${H('о себе',gname)}
   <div class="ff">${rows.map(f=>f[0]==='love'?`<div class="w2"><div class="lbl2">${f[1]}</div><div class="lv">${LOVE.map(x=>`<button data-l="${x}" class="${(c.love||'').split(', ').includes(x)?'on':''}">${x}</button>`).join('')}</div></div>`
@@ -2423,17 +2427,20 @@ function openPeace(){const p=S.ldr.peace||{};const fight=LDR.fighting();const mi
 `);
  const b=$('#pzOk');if(b)b.onclick=()=>{LDR.peace();if(navigator.vibrate)navigator.vibrate([20,40,20]);openPeace()}}
 
-/* карта: точное место обоих, как в Zenly */
-function openMap(){const v=GEO.view();
- if(v.mode==='off'){sheet(`${H('карта','Где вы',`Включи — ${P()} будет видеть, где ты, а ты — где ${P()}. Место шифруется на телефоне`)}<button class="btn dark" id="locOn">Включить</button>`);
-  $('#locOn').onclick=async()=>{if(!navigator.geolocation){toast('Геолокация недоступна');return}await GEO.setMode('exact');toast('Ищем тебя…');setTimeout(openMap,2500)};return}
- sheet(`<div class="kk">карта</div><div class="mapw" id="mapW"></div>
+/* карта: точное место обоих, как в Zenly. Открыта — сама обновляется, когда приходит место */
+function openMap(){const v=GEO.view();const err=GEO.G.err;
+ if(v.mode==='off'){sheet(`${H('карта','Где вы',`Включи — ${P()} увидит, где ты, а ты — где ${P()}`)}<button class="btn dark" id="locOn">Включить</button>`);
+  $('#locOn').onclick=()=>{if(!navigator.geolocation){toast('Геолокация недоступна');return}GEO.G.err=0;GEO.setMode('exact');openMap()};return}
+ const wait=!v.me;const msg=err===1?(PERM.isIOS?'Нет доступа к месту. Настройки → Конфиденциальность → Службы геолокации → Safari (или SofLuv) → «При использовании», потом вернись сюда':'Нет доступа к месту — разреши в настройках браузера')
+  :err?'Не получается определить место. Выйди ближе к окну или включи Wi‑Fi':'Ищем тебя…';
+ sheet(`<div class="kk">карта</div><div class="mapw" id="mapW">${wait?`<div class="c mapmsg">${esc(msg)}</div>`:''}</div>
   <div class="kv">${v.dist?`<div><span>${ic('navigation','sm')}Между вами</span><b>${v.dist}</b></div>`:''}
    <div><span>${ic('map-pin','sm')}${esc(pn())}</span><b>${v.pOff===undefined||v.pOff?'не делится':v.pAgo?'обновлено '+v.pAgo:'—'}</b></div>
-   <div><span>${ic('user-round','sm')}Ты</span><b>${v.me?'делишься':'ищем…'}</b></div></div>
-  <button class="btn ghost" id="locOff">Выключить мою локацию</button>`);
- $('#locOff').onclick=async()=>{await GEO.setMode('off');closeSheet()};
- drawMap($('#mapW'),v)}
+   <div><span>${ic('user-round','sm')}Ты</span><b>${v.me?'обновлено '+v.meAgo:err?'нет доступа':'ищем…'}</b></div></div>
+  ${err?'<button class="btn dark" id="locRe">Попробовать ещё раз</button>':''}<button class="btn ghost" id="locOff">Выключить мою локацию</button>`);
+ $('#locOff').onclick=async()=>{await GEO.setMode('off');closeSheet()};const re=$('#locRe');if(re)re.onclick=()=>{GEO.G.err=0;GEO.start();openMap()};
+ if(!wait)drawMap($('#mapW'),v)}
+function mapOpen(){return !!document.querySelector('#uSheet.on #mapW')}
 function drawMap(box,v){const W=box.clientWidth||340,Hh=box.clientHeight||300;const pts=[v.meP&&{p:v.meP,w:'me'},v.herP&&{p:v.herP,w:'her'}].filter(Boolean);
  if(!pts.length){box.innerHTML=`<div class="c" style="display:grid;place-items:center;height:100%">Ищем вас на карте…</div>`;return}
  const X=lng=>(lng+180)/360,Y=lat=>{const s=Math.sin(lat*Math.PI/180);return .5-Math.log((1+s)/(1-s))/(4*Math.PI)};
@@ -2441,9 +2448,9 @@ function drawMap(box,v){const W=box.clientWidth||340,Hh=box.clientHeight||300;co
  let z=15;if(pts.length>1){const dx=Math.max(...xs)-Math.min(...xs),dy=Math.max(...ys)-Math.min(...ys);z=Math.floor(Math.log2(Math.min((W-90)/(256*Math.max(dx,1e-9)),(Hh-90)/(256*Math.max(dy,1e-9)))));z=Math.max(1,Math.min(15,z))}
  const N=Math.pow(2,z),px=cx*N*256,py=cy*N*256;const x0=px-W/2,y0=py-Hh/2;let h='';
  for(let tx=Math.floor(x0/256);tx<=Math.floor((x0+W)/256);tx++)for(let ty=Math.floor(y0/256);ty<=Math.floor((y0+Hh)/256);ty++){if(ty<0||ty>=N)continue;const wx=((tx%N)+N)%N;
-  h+=`<img src="https://${'abcd'[(wx+ty)%4]}.basemaps.cartocdn.com/rastertiles/voyager/${z}/${wx}/${ty}@2x.png" style="left:${tx*256-x0}px;top:${ty*256-y0}px" alt="" onerror="this.style.opacity=0">`}
+  h+=`<img src="https://tile.openstreetmap.org/${z}/${wx}/${ty}.png" style="left:${tx*256-x0}px;top:${ty*256-y0}px" alt="" referrerpolicy="strict-origin-when-cross-origin">`}
  h+=pts.map(o=>`<span class="pin ${o.w}" style="left:${X(o.p.lng)*N*256-x0}px;top:${Y(o.p.lat)*N*256-y0}px">${av(o.w)}</span>`).join('');
- box.innerHTML=h+`<span class="attr">© OpenStreetMap · CARTO</span>`}
+ box.innerHTML=h+`<span class="attr">© OpenStreetMap</span>`}
 
 /* настройки */
 function openSettings(){const linked=S.pair.linked;
@@ -2531,7 +2538,7 @@ function reset(){D2={dreams:[],cards:{me:{},her:{}}};try{localStorage.removeItem
 function setCard(w,c){const old=JSON.stringify(D2.cards[w]);D2.cards[w]=Object.assign({},c);sv();if(old!==JSON.stringify(D2.cards[w])&&window.TAB==='us')render()}
 function answer(k,v){D2.cards.me[k]=v;sv();CLOUD.saveCard(D2.cards.me)}
 return{render,reset,sheet,close:closeSheet,go,cards:()=>D2.cards,setCard,answer,fields:()=>fieldsFor('me'),demoLink,openInvite,openJoin,openMood,syncDreams,
- pickPhoto,openHer,openHerNow,openQ2,openPeace,openChat,openCare,openMap,unread,chatOpen,chatAdd,refreshFeed};})();
+ mapOpen,pickPhoto,openHer,openHerNow,openQ2,openPeace,openChat,openCare,openMap,unread,chatOpen,chatAdd,refreshFeed};})();
 window.US=US;
 
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});

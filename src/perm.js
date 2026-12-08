@@ -9,10 +9,10 @@ const isIOS=/iPhone|iPad|iPod/.test(navigator.userAgent),standalone=()=>matchMed
 function askGeo(force){if(!force&&(S.permGeo||GEO.G.mode!=='off'))return;S.permGeo=1;save();const pet=S.pet.name||'Малыш';
  US.sheet(`<div class="pic geo"></div><div class="h2" style="margin-top:14px">Погода в вашем небе</div>
   <div class="sub" style="margin-top:10px">Чтобы в твоей половине неба шёл тот же дождь, что за окном, а ${P()} видел${S.me.g==='f'?'':'а'}, сколько между вами километров и который у тебя час.</div>
-  <div class="pl"><div>Только пока приложение открыто — батарея не страдает</div><div>Место шифруется на телефоне: его видит только ${P()}</div><div>Пауза или выключить — в любой момент</div></div>
+  <div class="pl"><div>Только пока приложение открыто — батарея не страдает</div><div>Место шифруется на телефоне: его видит только ${P()}</div><div>Выключить — в любой момент</div></div>
   <button class="btn dark" id="pgOk" style="margin-top:16px">Включить</button><button class="btn ghost" id="pgNo">Не сейчас</button>`);
  $('#pgOk').onclick=async()=>{US.close();if(!navigator.geolocation){toast('Геолокация недоступна');return}
-  navigator.geolocation.getCurrentPosition(()=>{GEO.setMode('exact');toast('Готово — небо знает погоду')},err=>{GEO.setMode('off');if(err.code===1)deniedGeo()},{timeout:15000,maximumAge:6e4})};
+  navigator.geolocation.getCurrentPosition(()=>{GEO.setMode('exact');toast('Готово')},err=>{if(err.code===1){GEO.setMode('off');deniedGeo()}else GEO.setMode('exact')},{timeout:20000,maximumAge:6e4})};   // таймаут — не отказ: продолжаем искать
  $('#pgNo').onclick=()=>US.close()}
 function deniedGeo(){US.sheet(`<div class="h2">Доступ к месту выключен</div><div class="sub" style="margin-top:10px">${isIOS?'Настройки → Конфиденциальность → Службы геолокации → Safari (или SofLuv) → «При использовании».':'Нажми на значок замка в адресной строке → Разрешения → Местоположение → Разрешить.'} Потом вернись сюда.</div><button class="btn dark" id="dgOk" style="margin-top:16px">Понятно</button>`);$('#dgOk').onclick=()=>US.close()}
 function askPush(force){if(!window.CLOUD||!CLOUD.ready())return;if(!force&&(S.permPush||('Notification' in window&&Notification.permission!=='default')))return;S.permPush=1;save();const pet=S.pet.name||'Малыш';

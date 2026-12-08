@@ -17,7 +17,7 @@ main = take_styles(main); us = take_styles(us)
 open(os.path.join(OUT,'css/app.css'),'w',encoding='utf-8').write('/* SofLuv · стили (собрано из main.html и us.html) */\n' + '\n'.join(css).replace('url(fonts/','url(../fonts/'))
 head_end = main.index('</head>')
 head = main[:head_end]; body = main[head_end+len('</head>'):]
-CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.basemaps.cartocdn.com; media-src 'self' blob:; "
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org; media-src 'self' blob:; "
        "font-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.open-meteo.com; "
        "worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'")
 head = head.replace('<meta charset="utf-8">', '<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="%s">\n<meta name="referrer" content="no-referrer">' % CSP)

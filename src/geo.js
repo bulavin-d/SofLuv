@@ -31,14 +31,16 @@ function shareBox(p){if(G.mode==='off')return null;if(paused())return{paused:tru
 function onPos(pos){const p={lat:pos.coords.latitude,lng:pos.coords.longitude,acc:pos.coords.accuracy,t:Date.now()};
  const moved=!last||dist(last,p)>100;last=p;weather(0,p);
  if((moved||Date.now()-lastSent>5*6e4)&&window.CLOUD&&CLOUD.ready()){lastSent=Date.now();const b=shareBox(p);CLOUD.saveGeo(b||{off:true})}
- if(window.TAB==='us'&&window.US)US.render()}
+ G.err=0;if(window.US&&US.mapOpen())US.openMap();else if(window.TAB==='us'&&window.US)US.render()}
 /* ошибка геолокации — говорим человеку, что делать (на iPhone часто выключено для сайтов) */
-let errShown=0;function onErr(e){G.err=e&&e.code||0;if(e&&e.code===1&&Date.now()-errShown>6e5){errShown=Date.now();
+let errShown=0;function onErr(e){G.err=e&&e.code||0;if(window.US&&US.mapOpen()&&!last)US.openMap();if(e&&e.code===1&&Date.now()-errShown>6e5){errShown=Date.now();
  toast(/iPhone|iPad/.test(navigator.userAgent)?'Нет доступа к месту: Настройки → Конфиденциальность → Службы геолокации → Safari → «При использовании»':'Нет доступа к месту — разреши в настройках браузера')}
  if(window.CLOUD)CLOUD.reportErr('geo',(e&&e.code)+' '+(e&&e.message))}
 function start(){if(!navigator.geolocation||G.mode==='off'){weatherByIP();return}
  navigator.geolocation.getCurrentPosition(onPos,onErr,{enableHighAccuracy:G.mode==='exact',maximumAge:6e4,timeout:15000});
  if(watch==null)watch=navigator.geolocation.watchPosition(onPos,onErr,{enableHighAccuracy:G.mode==='exact',maximumAge:12e4,timeout:20000})}
+/* сервер стал доступен позже, чем пришло место — отправляем сразу */
+function flush(){if(last&&G.mode!=='off'&&window.CLOUD&&CLOUD.ready()){lastSent=Date.now();CLOUD.saveGeo(shareBox(last)||{off:true})}}
 function stop(){if(watch!=null){navigator.geolocation.clearWatch(watch);watch=null}}
 async function setMode(m){G.mode=m;save();if(m==='off'){stop();if(window.CLOUD&&CLOUD.ready())CLOUD.saveGeo({off:true})}else{stop();start()}}
 function setPause(ms){G.pause=ms?Date.now()+ms:0;save();if(last&&window.CLOUD&&CLOUD.ready())CLOUD.saveGeo(shareBox(last)||{off:true})}
@@ -58,5 +60,5 @@ async function weather(i,p){if(Date.now()-wxAt[i]<20*6e4)return;wxAt[i]=Date.now
 async function weatherByIP(){} // без локации погоду не угадываем — остаётся ясное небо
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&G.mode!=='off'&&OB.stage==='home')start()});
 setInterval(()=>{if(document.visibilityState==='visible'&&G.mode!=='off'&&last&&Date.now()-last.t>2*6e4)start()},6e4);
-return{start,stop,setMode,setPause,addPlace,partner,view,fmtD,ago,G};})();
+return{flush,start,stop,setMode,setPause,addPlace,partner,view,fmtD,ago,G};})();
 window.GEO=GEO;

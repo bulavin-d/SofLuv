@@ -48,7 +48,7 @@ async function loadCouple(){const {data,error}=await sb.from('couples').select('
  if(error)throw error;cp=data&&data[0]||null;if(!cp&&S.pair&&S.pair.pid){S.pair.pid=null;await SEC.forget();resetLocal()}if(cp){await SEC.load();
   // пара есть, а ключа на телефоне нет и половинки ещё нет — спокойно заводим новый секрет (шифровать пока было нечего)
   if(!(await SEC.secret())&&!cp.b){try{await SEC.setup(SEC.newSecret(),cp.id)}catch(e){}}
-  needKey=!!cp.b&&!(await SEC.secret());apply(cp);await loadPartner();await loadToday();subscribe();checkBan();maybeEscrow()}return cp}
+  needKey=!!cp.b&&!(await SEC.secret());apply(cp);await loadPartner();await loadToday();subscribe();checkBan();maybeEscrow();if(window.GEO)GEO.flush()}return cp}
 /* ---------- применяем строку пары к локальному состоянию ---------- */
 function apply(row){if(!row)return;cp=row;
  const lifeT=Date.parse(row.life_at);S.life=Object.assign({},row.life,{t:lifeT});if(window.LIFE){Object.assign(LIFE.L,S.life);LIFE.tick()}
@@ -115,7 +115,7 @@ async function warmEgg(v){if(!ready())return null;const {data}=await sb.rpc('war
 async function streakCheck(){if(!ready())return;const {data}=await sb.rpc('streak_check');if(data)apply(data)}
 async function streakRestore(){const {data,error}=await sb.rpc('streak_restore');if(error){toast(/30/.test(error.message)?'Возвращать можно раз в 30 дней':'Поздно — прошло больше суток');return false}apply(data);return true}
 /* ---------- профиль: всё личное шифруется ---------- */
-async function saveProfile(extra){if(!ready())return;const row=Object.assign({id:me.id},extra||{});await sb.from('profiles').upsert(row)}
+async function saveProfile(extra){if(!ready())return;const row=Object.assign({id:me.id},extra||{});const {error}=await sb.from('profiles').upsert(row);if(error){reportErr('profile',error);throw error}}
 async function saveCard(card){if(!ready())return;await saveProfile({card:await SEC.enc(card)})}
 async function saveName(n){if(!ready())return;await saveProfile({name_box:await SEC.enc({n})})}
 async function saveBasics(){if(!ready())return;let tz='Asia/Almaty';try{tz=Intl.DateTimeFormat().resolvedOptions().timeZone||tz}catch(e){}await saveProfile({gender:S.me.g,tz,answers:{el:S.ans.el,elP:S.ans.elP,anim:S.ans.anim,temp:S.ans.temp,face:S.ans.face},sky:S.sky[0]})}

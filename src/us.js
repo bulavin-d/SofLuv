@@ -305,10 +305,12 @@ function openMe(){const c=D2.cards.me;const FS=fieldsFor('me');
  sheet(`<div class="hn"><button class="avup" id="avUp">${av('me','xl')}<span>${ic('camera','sm')}</span></button><div class="h2">${esc(S.me.name||'Я')}</div><div class="c">${S.pair.linked?`это видит ${esc(pn())}`:'увидит половинка'}</div></div>
   <div class="lst">${FG.map(([gk,gn])=>{const rows=FS.filter(f=>f[3]===gk);const n=rows.filter(f=>c[f[0]]).length;return`<button data-g="${gk}"><i>${ic(GI[gk],'sm')}</i><span>${gn}</span><em>${n?`${n}/${rows.length}`:'пусто'}</em>${ic('chevron-right','sm')}</button>`}).join('')}</div>`);
  $$('#uSheet .lst button').forEach(b=>b.onclick=()=>openCard('me',b.dataset.g));
- $('#avUp').onclick=()=>{const inp=document.createElement('input');inp.type='file';inp.accept='image/*';inp.onchange=async()=>{const f=inp.files[0];if(!f)return;
-  try{const url=await square(f,192);c.ava=url;sv();CLOUD.saveCard(c);openMe();toast('Фото обновлено')}catch(e){toast('Не получилось открыть фото')}};inp.click()}}
-function square(f,n){return new Promise((res,rej)=>{const img=new Image();img.onload=()=>{const k=document.createElement('canvas');k.width=k.height=n;const s=n/Math.min(img.width,img.height);
- k.getContext('2d').drawImage(img,(n-img.width*s)/2,(n-img.height*s)/2,img.width*s,img.height*s);URL.revokeObjectURL(img.src);res(k.toDataURL('image/jpeg',.78))};img.onerror=rej;img.src=URL.createObjectURL(f)})}
+ $('#avUp').onclick=()=>{const inp=$('#upAva');inp.onchange=async()=>{const f=inp.files[0];inp.value='';if(!f)return;
+  let url;try{url=await square(f,192)}catch(e){toast('Это фото не открывается — попробуй другое');CLOUD.reportErr('ava',e);return}
+  c.ava=url;sv();openMe();try{await CLOUD.saveCard(c);toast('Фото обновлено')}catch(e){toast('Фото не сохранилось — проверь интернет');CLOUD.reportErr('ava-save',e)}};inp.click()}}
+async function square(f,n){let img;try{img=await createImageBitmap(f)}catch(e){img=await new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error('img'));im.src=URL.createObjectURL(f)})}
+ const w=img.width,h=img.height;const k=document.createElement('canvas');k.width=k.height=n;const s=n/Math.min(w,h);
+ k.getContext('2d').drawImage(img,(n-w*s)/2,(n-h*s)/2,w*s,h*s);return k.toDataURL('image/jpeg',.8)}
 function openCard(w,grp){const c=D2.cards[w];const rows=fieldsFor(w).filter(f=>!grp||f[3]===grp);const gname=(FG.find(x=>x[0]===grp)||[0,''])[1];
  sheet(`${H('о себе',gname)}
   <div class="ff">${rows.map(f=>f[0]==='love'?`<div class="w2"><div class="lbl2">${f[1]}</div><div class="lv">${LOVE.map(x=>`<button data-l="${x}" class="${(c.love||'').split(', ').includes(x)?'on':''}">${x}</button>`).join('')}</div></div>`
@@ -355,17 +357,20 @@ function openPeace(){const p=S.ldr.peace||{};const fight=LDR.fighting();const mi
 `);
  const b=$('#pzOk');if(b)b.onclick=()=>{LDR.peace();if(navigator.vibrate)navigator.vibrate([20,40,20]);openPeace()}}
 
-/* карта: точное место обоих, как в Zenly */
-function openMap(){const v=GEO.view();
- if(v.mode==='off'){sheet(`${H('карта','Где вы',`Включи — ${P()} будет видеть, где ты, а ты — где ${P()}. Место шифруется на телефоне`)}<button class="btn dark" id="locOn">Включить</button>`);
-  $('#locOn').onclick=async()=>{if(!navigator.geolocation){toast('Геолокация недоступна');return}await GEO.setMode('exact');toast('Ищем тебя…');setTimeout(openMap,2500)};return}
- sheet(`<div class="kk">карта</div><div class="mapw" id="mapW"></div>
+/* карта: точное место обоих, как в Zenly. Открыта — сама обновляется, когда приходит место */
+function openMap(){const v=GEO.view();const err=GEO.G.err;
+ if(v.mode==='off'){sheet(`${H('карта','Где вы',`Включи — ${P()} увидит, где ты, а ты — где ${P()}`)}<button class="btn dark" id="locOn">Включить</button>`);
+  $('#locOn').onclick=()=>{if(!navigator.geolocation){toast('Геолокация недоступна');return}GEO.G.err=0;GEO.setMode('exact');openMap()};return}
+ const wait=!v.me;const msg=err===1?(PERM.isIOS?'Нет доступа к месту. Настройки → Конфиденциальность → Службы геолокации → Safari (или SofLuv) → «При использовании», потом вернись сюда':'Нет доступа к месту — разреши в настройках браузера')
+  :err?'Не получается определить место. Выйди ближе к окну или включи Wi‑Fi':'Ищем тебя…';
+ sheet(`<div class="kk">карта</div><div class="mapw" id="mapW">${wait?`<div class="c mapmsg">${esc(msg)}</div>`:''}</div>
   <div class="kv">${v.dist?`<div><span>${ic('navigation','sm')}Между вами</span><b>${v.dist}</b></div>`:''}
    <div><span>${ic('map-pin','sm')}${esc(pn())}</span><b>${v.pOff===undefined||v.pOff?'не делится':v.pAgo?'обновлено '+v.pAgo:'—'}</b></div>
-   <div><span>${ic('user-round','sm')}Ты</span><b>${v.me?'делишься':'ищем…'}</b></div></div>
-  <button class="btn ghost" id="locOff">Выключить мою локацию</button>`);
- $('#locOff').onclick=async()=>{await GEO.setMode('off');closeSheet()};
- drawMap($('#mapW'),v)}
+   <div><span>${ic('user-round','sm')}Ты</span><b>${v.me?'обновлено '+v.meAgo:err?'нет доступа':'ищем…'}</b></div></div>
+  ${err?'<button class="btn dark" id="locRe">Попробовать ещё раз</button>':''}<button class="btn ghost" id="locOff">Выключить мою локацию</button>`);
+ $('#locOff').onclick=async()=>{await GEO.setMode('off');closeSheet()};const re=$('#locRe');if(re)re.onclick=()=>{GEO.G.err=0;GEO.start();openMap()};
+ if(!wait)drawMap($('#mapW'),v)}
+function mapOpen(){return !!document.querySelector('#uSheet.on #mapW')}
 function drawMap(box,v){const W=box.clientWidth||340,Hh=box.clientHeight||300;const pts=[v.meP&&{p:v.meP,w:'me'},v.herP&&{p:v.herP,w:'her'}].filter(Boolean);
  if(!pts.length){box.innerHTML=`<div class="c" style="display:grid;place-items:center;height:100%">Ищем вас на карте…</div>`;return}
  const X=lng=>(lng+180)/360,Y=lat=>{const s=Math.sin(lat*Math.PI/180);return .5-Math.log((1+s)/(1-s))/(4*Math.PI)};
@@ -373,9 +378,9 @@ function drawMap(box,v){const W=box.clientWidth||340,Hh=box.clientHeight||300;co
  let z=15;if(pts.length>1){const dx=Math.max(...xs)-Math.min(...xs),dy=Math.max(...ys)-Math.min(...ys);z=Math.floor(Math.log2(Math.min((W-90)/(256*Math.max(dx,1e-9)),(Hh-90)/(256*Math.max(dy,1e-9)))));z=Math.max(1,Math.min(15,z))}
  const N=Math.pow(2,z),px=cx*N*256,py=cy*N*256;const x0=px-W/2,y0=py-Hh/2;let h='';
  for(let tx=Math.floor(x0/256);tx<=Math.floor((x0+W)/256);tx++)for(let ty=Math.floor(y0/256);ty<=Math.floor((y0+Hh)/256);ty++){if(ty<0||ty>=N)continue;const wx=((tx%N)+N)%N;
-  h+=`<img src="https://${'abcd'[(wx+ty)%4]}.basemaps.cartocdn.com/rastertiles/voyager/${z}/${wx}/${ty}@2x.png" style="left:${tx*256-x0}px;top:${ty*256-y0}px" alt="" onerror="this.style.opacity=0">`}
+  h+=`<img src="https://tile.openstreetmap.org/${z}/${wx}/${ty}.png" style="left:${tx*256-x0}px;top:${ty*256-y0}px" alt="" referrerpolicy="strict-origin-when-cross-origin">`}
  h+=pts.map(o=>`<span class="pin ${o.w}" style="left:${X(o.p.lng)*N*256-x0}px;top:${Y(o.p.lat)*N*256-y0}px">${av(o.w)}</span>`).join('');
- box.innerHTML=h+`<span class="attr">© OpenStreetMap · CARTO</span>`}
+ box.innerHTML=h+`<span class="attr">© OpenStreetMap</span>`}
 
 /* настройки */
 function openSettings(){const linked=S.pair.linked;
@@ -463,5 +468,5 @@ function reset(){D2={dreams:[],cards:{me:{},her:{}}};try{localStorage.removeItem
 function setCard(w,c){const old=JSON.stringify(D2.cards[w]);D2.cards[w]=Object.assign({},c);sv();if(old!==JSON.stringify(D2.cards[w])&&window.TAB==='us')render()}
 function answer(k,v){D2.cards.me[k]=v;sv();CLOUD.saveCard(D2.cards.me)}
 return{render,reset,sheet,close:closeSheet,go,cards:()=>D2.cards,setCard,answer,fields:()=>fieldsFor('me'),demoLink,openInvite,openJoin,openMood,syncDreams,
- pickPhoto,openHer,openHerNow,openQ2,openPeace,openChat,openCare,openMap,unread,chatOpen,chatAdd,refreshFeed};})();
+ mapOpen,pickPhoto,openHer,openHerNow,openQ2,openPeace,openChat,openCare,openMap,unread,chatOpen,chatAdd,refreshFeed};})();
 window.US=US;
